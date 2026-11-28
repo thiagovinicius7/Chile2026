@@ -426,11 +426,22 @@ function render() {
   $("toggleAll").hidden = S.view === "plan" || S.view === "docs";
   const lista = S.itens.filter(okFam);
   const out = $("out");
+  // Guarda a rolagem do quadro (para os lados e dentro de cada coluna) para não voltar ao primeiro dia ao redesenhar.
+  const kbAntes = out.querySelector(".kanban");
+  const rol = kbAntes ? { x: kbAntes.scrollLeft, cols: Array.from(kbAntes.querySelectorAll(".kcol")).map((c) => c.scrollTop), y: window.scrollY } : null;
   out.className = "v-" + S.view + (S.view === "plan" ? " plan-out" : "");
   out.innerHTML = S.view === "tempo" ? renderTempo(lista) : S.view === "passeios" ? renderSug("passeio", lista)
     : S.view === "rest" ? renderSug("rest", lista) : S.view === "plan" ? renderPlan(lista) : S.view === "docs" ? renderDocs()
     : renderTudo(lista.filter((i) => ["voo", "hosp", "carro"].indexOf(i.tipo) >= 0 || i.codigo));
-  if (S.view === "plan") ligarPlan();
+  if (S.view === "plan") {
+    const kb = out.querySelector(".kanban");
+    if (kb && rol) {
+      kb.scrollLeft = rol.x;
+      kb.querySelectorAll(".kcol").forEach((c, i) => { if (rol.cols[i]) c.scrollTop = rol.cols[i]; });
+      window.scrollTo(0, rol.y);
+    }
+    ligarPlan();
+  }
   syncToggle();
 }
 function syncToggle() {
