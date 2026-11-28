@@ -244,3 +244,7 @@ body.no-login{background:radial-gradient(120% 70% at 50% 0%,var(--creme) 0%,var(
   .overlay{align-items:center}
 }
 @media (min-width:1600px){.wrap{max-width:1680px}}
+.klist .kfixo{padding:4px 2px}
+.klist:not(:has(.kcard)){padding-bottom:40px;position:relative}
+.klist:not(:has(.kcard))::before{content:"Arraste para cá";position:absolute;left:0;right:0;bottom:6px;text-align:center;color:var(--muted);font-size:12px;border:1.5px dashed var(--line);border-radius:10px;padding:6px 0}
+.klist:empty::before{display:none}

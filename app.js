@@ -321,10 +321,13 @@ function renderPlan(lista) {
     const fixos = r.ev.filter((e) => !movivel(e.it));
     const moveis = lista.filter((i) => movivel(i) && i.data === day)
       .sort((a, b) => (a.hora || "99").localeCompare(b.hora || "99") || (a.ordem || 0) - (b.ordem || 0));
+    // Voos, check-ins e passeios na mesma lista, em ordem de horário (só os passeios e restaurantes se arrastam).
+    const linhas = fixos.map((e) => ({ hora: e.hora || "", ordem: 0, html: '<div class="kfixo t-' + esc(e.it.tipo) + '"><span class="ico">' + (I[e.it.tipo] || I.nota) + "</span><span>" + esc((e.hora ? e.hora + " " : "") + (e.label && e.it.tipo !== "voo" ? e.label + ": " : "") + e.it.titulo) + "</span></div>" }))
+      .concat(moveis.map((it) => ({ hora: it.hora || "", ordem: it.ordem || 0, html: kcard(it) })))
+      .sort((a, b) => (a.hora || "99").localeCompare(b.hora || "99") || a.ordem - b.ordem);
     h += '<section class="kcol"><header><b>Dia ' + n + " · " + WD[d.getDay()] + " " + d.getDate() + "</b><span>" + esc(cid) + "</span></header>" +
-      fixos.map((e) => '<div class="kfixo t-' + esc(e.it.tipo) + '"><span class="ico">' + (I[e.it.tipo] || I.nota) + "</span><span>" + esc((e.hora ? e.hora + " " : "") + (e.label && e.it.tipo !== "voo" ? e.label + ": " : "") + e.it.titulo) + "</span></div>").join("") +
-      (r.dorme.length ? '<div class="sleep">' + I.bed + esc(r.dorme.map((x) => x.titulo).join(" / ")) + "</div>" : "") +
-      '<div class="klist" data-day="' + day + '">' + moveis.map(kcard).join("") + "</div></section>";
+      '<div class="klist" data-day="' + day + '">' + linhas.map((l) => l.html).join("") + "</div>" +
+      (r.dorme.length ? '<div class="sleep">' + I.bed + "Dorme em: " + esc(r.dorme.map((x) => x.titulo).join(" / ")) + "</div>" : "") + "</section>";
     d.setDate(d.getDate() + 1); n++;
   }
   return h + "</div>";
@@ -344,7 +347,7 @@ function ligarPlan() {
   carregarSortable().then((Sortable) => {
     document.querySelectorAll(".klist").forEach((el) => {
       Sortable.create(el, {
-        group: "plan", animation: 150, delay: 180, delayOnTouchOnly: true, forceFallback: true, fallbackTolerance: 4, filter: ".kedit", preventOnFilter: false,
+        group: "plan", draggable: ".kcard", animation: 150, delay: 180, delayOnTouchOnly: true, forceFallback: true, fallbackTolerance: 4, filter: ".kedit", preventOnFilter: false,
         ghostClass: "kghost", chosenClass: "kchosen", scrollSensitivity: 90, scrollSpeed: 14, bubbleScroll: true,
         onStart: () => { S.arrastando = true; },
         onEnd: (ev) => { S.arrastando = false; moverCard(ev); }
