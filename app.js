@@ -665,12 +665,36 @@ async function importar(file) {
       readCfg();
       ["nome", "inicio", "fim", "familias", "viajantes"].forEach((k) => { if (!CFG.v[k] && info[k]) CFG.v[k] = info[k]; });
     }
+    // Item novo: grava inteiro. Item que já existe (mesmo id ou mesmo nome e tipo na mesma cidade):
+    // só completa os campos que vieram preenchidos, sem mexer em corações, dia, horário e ordem do planejamento.
+    const PRESERVA = ["curtidas", "data", "hora", "dataFim", "horaFim", "ordem", "sugeridoPor", "status", "pago", "familia", "moeda", "tipo", "divide"];
+    const chave = (x) => normF(x.tipo) + "|" + normF(x.titulo) + "|" + normF(itemCidade(x));
+    let novos = 0, atualizados = 0;
     for (let i = 0; i < itens.length; i += 400) {
       const batch = writeBatch(db);
-      itens.slice(i, i + 400).forEach((x) => { const it = Object.assign({}, x); if (!it.id) it.id = novoId(it); batch.set(doc(itensRef(), String(it.id)), limpaItem(it)); });
+      itens.slice(i, i + 400).forEach((x) => {
+        const it = Object.assign({}, x);
+        const existe = S.itens.find((y) => (it.id && y.id === String(it.id)) || chave(y) === chave(it));
+        if (existe) {
+          const mud = {};
+          for (const k in it) {
+            if (k === "id" || PRESERVA.indexOf(k) >= 0) continue;
+            const v = it[k];
+            if (v === "" || v == null || (Array.isArray(v) && !v.length) || (k === "valor" && !v)) continue;
+            if (k === "obs" && existe.obs && existe.obs.indexOf(v) < 0 && v.indexOf(existe.obs) < 0) { mud.obs = existe.obs + "\n\n" + v; continue; }
+            mud[k] = v;
+          }
+          mud.atualizadoPor = email(); mud.atualizadoEm = serverTimestamp();
+          batch.set(doc(itensRef(), existe.id), mud, { merge: true }); atualizados++;
+        } else {
+          if (!it.id) it.id = novoId(it);
+          batch.set(doc(itensRef(), String(it.id)), limpaItem(it)); novos++;
+        }
+      });
       await batch.commit();
     }
-    if (CFG) { CFG.imp = itens.length + " itens importados. Confira os dados acima e toque em Salvar."; drawCfg(); } else toast(itens.length + " itens importados");
+    const msg = (novos ? novos + " novo" + (novos > 1 ? "s" : "") : "") + (novos && atualizados ? " e " : "") + (atualizados ? atualizados + " atualizado" + (atualizados > 1 ? "s" : "") + " (sem perder corações e dias já planejados)" : "") + ".";
+    if (CFG) { CFG.imp = "Importação feita: " + msg + " Toque em Salvar."; drawCfg(); } else toast("Importação feita: " + msg);
   } catch (e) {
     console.error(e);
     if (CFG) { CFG.imp = e && e.code ? erroTexto(e) : "Esse arquivo não parece um arquivo de importação válido."; drawCfg(); }
