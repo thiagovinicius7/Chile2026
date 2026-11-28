@@ -396,7 +396,7 @@ function render() {
   $("toggleAll").hidden = S.view === "plan" || S.view === "docs";
   const lista = S.itens.filter(okFam);
   const out = $("out");
-  out.className = S.view === "plan" ? "plan-out" : "";
+  out.className = "v-" + S.view + (S.view === "plan" ? " plan-out" : "");
   out.innerHTML = S.view === "tempo" ? renderTempo(lista) : S.view === "passeios" ? renderSug("passeio", lista)
     : S.view === "rest" ? renderSug("rest", lista) : S.view === "plan" ? renderPlan(lista) : S.view === "docs" ? renderDocs()
     : renderTudo(lista.filter((i) => ["voo", "hosp", "carro"].indexOf(i.tipo) >= 0 || i.codigo));

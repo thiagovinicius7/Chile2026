@@ -228,3 +228,19 @@ body.no-login{background:radial-gradient(120% 70% at 50% 0%,var(--creme) 0%,var(
 .t-doc .ico,.doc .ico{background:var(--lake-soft);color:var(--lake)}
 .docprev{width:100%;max-height:50vh;object-fit:contain;border-radius:10px;background:var(--bg)}
 .login-cod{display:block;margin-top:4px;font-family:var(--mono);font-size:11px;opacity:.7}
+
+/* ---- computador: usar a largura da tela ---- */
+@media (min-width:900px){
+  .wrap{max-width:1440px;padding-inline:8px}
+  header h1{font-size:36px}
+  .trips{display:grid;grid-template-columns:repeat(auto-fill,minmax(320px,1fr));gap:12px}
+  .v-tempo{display:grid;grid-template-columns:repeat(auto-fill,minmax(400px,1fr));gap:12px;align-items:start}
+  .v-tempo .day{margin-bottom:0}
+  .v-tempo>.empty{grid-column:1/-1}
+  .v-passeios .list,.v-rest .list,.v-tudo .list,.v-docs .list{display:grid;grid-template-columns:repeat(auto-fill,minmax(360px,1fr));gap:10px;align-items:start}
+  .sughead .hint{max-width:70ch}
+  .kcol{flex-basis:280px;max-height:calc(100vh - 260px)}
+  .sheet{max-width:720px;border-radius:18px;margin-bottom:24px}
+  .overlay{align-items:center}
+}
+@media (min-width:1600px){.wrap{max-width:1680px}}
