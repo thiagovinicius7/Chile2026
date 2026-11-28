@@ -260,3 +260,21 @@ body.no-login{background:radial-gradient(120% 70% at 50% 0%,var(--creme) 0%,var(
   .ideias .kcard .imeta{font-size:11.5px}
 }
 .kcol.ideias{align-self:stretch;box-shadow:-24px 0 0 var(--bg),8px 0 16px -10px rgba(16,34,52,.35)}
+
+/* ---- períodos do dia ---- */
+.per-h{font-size:11.5px;font-weight:700;letter-spacing:.07em;text-transform:uppercase;color:var(--muted);margin:6px 0 -2px}
+.per-h:first-child{margin-top:0}
+.kslot{display:flex;flex-direction:column;gap:4px;padding-top:6px;border-top:1px solid var(--line)}
+.kcol header+.kslot{border-top:0;padding-top:0}
+.kslot-h{display:flex;justify-content:space-between;align-items:center}
+.kslot-h span{font-size:11.5px;font-weight:700;letter-spacing:.07em;text-transform:uppercase;color:var(--muted)}
+.knota{border:0;background:none;color:var(--lake);font-size:12px;padding:2px 0}
+.kslot .klist{min-height:30px;padding:2px;gap:5px}
+.kslot .klist::before,.kslot .klist::after{content:none!important;display:none!important}
+.kslot .klist:not(:has(.kcard)){padding-bottom:2px}
+.kslot .klist:not(:has(.kcard)):not(:has(.kfixo)){border:1px dashed var(--line);border-radius:8px}
+.kslot .klist.sortable-over,.klist:has(.kghost){background:var(--lake-soft)}
+.nota-in{font:inherit;font-size:14px;border:1px solid var(--lake);border-radius:8px;padding:6px 8px;background:var(--surface);color:var(--ink);width:100%}
+.kcard.t-nota{background:var(--bg);border-style:dashed}
+.kcard.t-nota .ico{display:none}
+.kcard.t-nota{grid-template-columns:1fr auto}

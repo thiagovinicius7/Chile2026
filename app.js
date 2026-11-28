@@ -227,6 +227,19 @@ function itemHTML(it, extra) {
     '<div class="idet"><dl>' + det.map((r) => "<dt>" + r[0] + "</dt><dd>" + r[1] + "</dd>").join("") + "</dl>" +
     (it.obs ? '<div class="obs">' + esc(it.obs) + "</div>" : "") + '<div class="btns">' + btns + "</div></div></details>";
 }
+const PERIODOS = [["cafe", "Café da manhã"], ["manha", "Manhã"], ["almoco", "Almoço"], ["tarde", "Tarde"], ["jantar", "Jantar"], ["noite", "Noite"]];
+const PER_IDX = {}; PERIODOS.forEach((p, i) => { PER_IDX[p[0]] = i; });
+function periodoHora(h) {
+  if (!/^\d{2}:\d{2}$/.test(h || "")) return "";
+  const H = +h.slice(0, 2);
+  return H < 12 ? "manha" : H < 15 ? "almoco" : H < 19 ? "tarde" : H < 22 ? "jantar" : "noite";
+}
+// Período de um card: o escolhido; senão pelo horário; senão restaurante no almoço e o resto de manhã.
+function periodoDe(it) {
+  if (PER_IDX[it.periodo] != null) return it.periodo;
+  return periodoHora(it.hora) || (it.tipo === "rest" ? "almoco" : "manha");
+}
+const periodoEv = (e) => (movivel(e.it) ? periodoDe(e.it) : periodoHora(e.hora) || "manha");
 function eventosDoDia(day, lista) {
   const ev = [], dorme = [];
   lista.forEach((it) => {
@@ -240,7 +253,7 @@ function eventosDoDia(day, lista) {
       if (b === day && b !== a) ev.push({ it, k: "dev", hora: it.horaFim || "", label: "Devolução" });
     } else if (a === day) ev.push({ it, k: "x", hora: it.hora || "", label: it.tipo === "voo" ? it.local || "" : "" });
   });
-  ev.sort((x, y) => (x.hora || "99").localeCompare(y.hora || "99") || (x.it.ordem || 0) - (y.it.ordem || 0));
+  ev.sort((x, y) => (PER_IDX[periodoEv(x)] - PER_IDX[periodoEv(y)]) || (x.hora || "99").localeCompare(y.hora || "99") || (x.it.ordem || 0) - (y.it.ordem || 0));
   return { ev, dorme };
 }
 function vazio() { return '<div class="empty"><h3>Nada lançado ainda</h3>Use Adicionar, ou Enviar PDF com a confirmação de um voo ou hotel.</div>'; }
@@ -261,7 +274,10 @@ function renderTempo(lista) {
     h += '<details class="day' + (day === hoje ? " today" : "") + '" data-k="' + key + '"' + (S.open[key] ? " open" : "") + "><summary>" +
       '<div class="dnum"><div class="d">' + d.getDate() + '</div><div class="w">' + WD[d.getDay()] + "</div></div>" +
       '<div class="dsum"><div class="city">Dia ' + n + (cid ? " · " + esc(cid) : "") + '</div><div class="icons">' + (dots || '<span class="imeta">Nada marcado</span>') + "</div></div>" + I.chev + "</summary>" +
-      '<div class="dbody">' + (r.ev.length ? r.ev.map((e) => itemHTML(e.it, e)).join("") : '<div class="none">Dia livre por enquanto.</div>') +
+      '<div class="dbody">' + (r.ev.length ? r.ev.map((e, i) => {
+        const pe = periodoEv(e), ant = i ? periodoEv(r.ev[i - 1]) : "";
+        return (pe !== ant ? '<div class="per-h">' + PERIODOS[PER_IDX[pe]][1] + "</div>" : "") + itemHTML(e.it, e);
+      }).join("") : '<div class="none">Dia livre por enquanto.</div>') +
       r.dorme.map((it) => '<div class="sleep">' + I.bed + "Dorme em: " + esc(it.titulo) + (it.familia && it.familia !== "Geral" ? " (" + esc(it.familia) + ")" : "") + "</div>").join("") +
       '<button class="link" style="margin:0;align-self:flex-start" data-addday="' + day + '">+ adicionar neste dia</button></div></details>';
     d.setDate(d.getDate() + 1); n++;
@@ -319,14 +335,19 @@ function renderPlan(lista) {
     let cid = r.dorme.length ? itemCidade(r.dorme[0]) : "";
     if (!cid) for (let i = r.ev.length - 1; i >= 0; i--) { const c = itemCidade(r.ev[i].it); if (c) { cid = c; break; } }
     const fixos = r.ev.filter((e) => !movivel(e.it));
-    const moveis = lista.filter((i) => movivel(i) && i.data === day)
-      .sort((a, b) => (a.hora || "99").localeCompare(b.hora || "99") || (a.ordem || 0) - (b.ordem || 0));
-    // Voos, check-ins e passeios na mesma lista, em ordem de horário (só os passeios e restaurantes se arrastam).
-    const linhas = fixos.map((e) => ({ hora: e.hora || "", ordem: 0, html: '<div class="kfixo t-' + esc(e.it.tipo) + '"><span class="ico">' + (I[e.it.tipo] || I.nota) + "</span><span>" + esc((e.hora ? e.hora + " " : "") + (e.label && e.it.tipo !== "voo" ? e.label + ": " : "") + e.it.titulo) + "</span></div>" }))
-      .concat(moveis.map((it) => ({ hora: it.hora || "", ordem: it.ordem || 0, html: kcard(it) })))
-      .sort((a, b) => (a.hora || "99").localeCompare(b.hora || "99") || a.ordem - b.ordem);
-    h += '<section class="kcol"><header><b>Dia ' + n + " · " + WD[d.getDay()] + " " + d.getDate() + "</b><span>" + esc(cid) + "</span></header>" +
-      '<div class="klist" data-day="' + day + '">' + linhas.map((l) => l.html).join("") + "</div>" +
+    const moveis = lista.filter((i) => movivel(i) && i.data === day);
+    // Cada dia em períodos; dentro de cada um, voos/check-ins (fixos) e cards (arrastáveis) em ordem de horário.
+    let slots = "";
+    PERIODOS.forEach(([pk, pn]) => {
+      const linhas = fixos.filter((e) => periodoEv(e) === pk).map((e) => ({ hora: e.hora || "", ordem: 0, html: '<div class="kfixo t-' + esc(e.it.tipo) + '"><span class="ico">' + (I[e.it.tipo] || I.nota) + "</span><span>" + esc((e.hora ? e.hora + " " : "") + (e.label && e.it.tipo !== "voo" ? e.label + ": " : "") + e.it.titulo) + "</span></div>" }))
+        .concat(moveis.filter((it) => periodoDe(it) === pk).map((it) => ({ hora: it.hora || "", ordem: it.ordem || 0, html: kcard(it) })))
+        .sort((a, b) => (a.hora || "99").localeCompare(b.hora || "99") || a.ordem - b.ordem);
+      const chave = day + "|" + pk;
+      slots += '<div class="kslot"><div class="kslot-h"><span>' + pn + '</span><button type="button" class="knota" data-nota="' + chave + '">+ nota</button></div>' +
+        '<div class="klist" data-day="' + day + '" data-periodo="' + pk + '">' + linhas.map((l) => l.html).join("") + "</div>" +
+        (S.notaAberta === chave ? '<input class="nota-in" id="notaIn" data-chave="' + chave + '" placeholder="Ex.: Café da manhã na casa" maxlength="120">' : "") + "</div>";
+    });
+    h += '<section class="kcol"><header><b>Dia ' + n + " · " + WD[d.getDay()] + " " + d.getDate() + "</b><span>" + esc(cid) + "</span></header>" + slots +
       (r.dorme.length ? '<div class="sleep">' + I.bed + "Dorme em: " + esc(r.dorme.map((x) => x.titulo).join(" / ")) + "</div>" : "") + "</section>";
     d.setDate(d.getDate() + 1); n++;
   }
@@ -356,7 +377,7 @@ function ligarPlan() {
   }).catch(() => toast("Não carregou o arrastar. Verifique a internet e recarregue."));
 }
 async function moverCard(ev) {
-  const destino = ev.to, dia = destino.dataset.day || "";
+  const destino = ev.to, dia = destino.dataset.day || "", per = dia ? destino.dataset.periodo || "" : "";
   const ids = Array.from(destino.querySelectorAll(".kcard")).map((x) => x.dataset.id);
   const movido = ev.item.dataset.id;
   if (ev.from === ev.to && ev.oldIndex === ev.newIndex) return render();
@@ -365,12 +386,17 @@ async function moverCard(ev) {
     ids.forEach((id, i) => {
       const it = S.itens.find((x) => x.id === id); if (!it) return;
       const mud = { ordem: (i + 1) * 10, atualizadoPor: email(), atualizadoEm: serverTimestamp() };
-      if (id === movido) { mud.data = dia; if (!dia) { mud.hora = ""; } if (it.dataFim && it.dataFim !== it.data) mud.dataFim = ""; }
+      if (id === movido) {
+        // Mudou de período: o horário antigo deixa de valer.
+        if (!dia || per !== periodoDe(it) || it.data !== dia) { if (!dia || per !== periodoDe(it)) mud.hora = ""; }
+        mud.data = dia; mud.periodo = per;
+        if (it.dataFim && it.dataFim !== it.data) mud.dataFim = "";
+      }
       batch.update(doc(itensRef(), id), mud);
-      Object.assign(it, { ordem: mud.ordem }, id === movido ? { data: dia } : {});
+      Object.assign(it, mud.hora === "" ? { hora: "" } : {}, { ordem: mud.ordem }, id === movido ? { data: dia, periodo: per } : {});
     });
     await batch.commit();
-    toast(dia ? "Levado para " + fdt(dia) : "Voltou para Ideias");
+    toast(dia ? "Levado para " + fdt(dia) + " · " + PERIODOS[PER_IDX[per] || 0][1] : "Voltou para Ideias");
   } catch (e) { console.error(e); toast(erroTexto(e)); }
   render();
 }
@@ -394,6 +420,7 @@ function render() {
   if (!$("out")) return;
   header();
   if (S.arrastando) return;
+  if (S.notaAberta && document.activeElement && document.activeElement.id === "notaIn") return; // não apagar o que está sendo digitado
   if (!VIEWS.some((v) => v[0] === S.view)) S.view = "tempo";
   document.querySelectorAll("[data-view]").forEach((b) => b.setAttribute("aria-pressed", String(b.dataset.view === S.view)));
   $("toggleAll").hidden = S.view === "plan" || S.view === "docs";
@@ -468,6 +495,7 @@ function drawEd() {
   h += fld("eFam", "De quem", '<select id="eFam" name="familia"><option value="Geral">Grupo todo</option>' + familias().map((f) => "<option" + (f === it.familia ? " selected" : "") + ">" + esc(f) + "</option>").join("") + "</select>");
   h += fld("eTit", "Nome", '<input id="eTit" name="titulo" required value="' + esc(it.titulo) + '">', 1);
   h += fld("eData", L[0], '<input type="date" id="eData" name="data" value="' + esc(it.data) + '">');
+  if (t !== "voo" && t !== "hosp" && t !== "carro") h += fld("ePer", "Período do dia", '<select id="ePer" name="periodo"><option value="">Pelo horário</option>' + PERIODOS.map((pp) => '<option value="' + pp[0] + '"' + (it.periodo === pp[0] ? " selected" : "") + ">" + pp[1] + "</option>").join("") + "</select>", 1);
   h += fld("eHora", "Horário", '<input type="time" id="eHora" name="hora" value="' + esc(it.hora) + '">');
   h += fld("eFim", L[1], '<input type="date" id="eFim" name="dataFim" value="' + esc(it.dataFim) + '">');
   h += fld("eHoraFim", "Horário", '<input type="time" id="eHoraFim" name="horaFim" value="' + esc(it.horaFim) + '">');
@@ -491,7 +519,7 @@ function drawEd() {
 }
 function readEd() {
   const f = $("edForm"); if (!f) return; const it = ED.it;
-  ["tipo", "familia", "titulo", "data", "hora", "dataFim", "horaFim", "local", "codigo", "moeda", "link", "obs", "cidade", "mapa"].forEach((k) => { if (f.elements[k]) it[k] = f.elements[k].value.trim(); });
+  ["tipo", "familia", "titulo", "data", "hora", "dataFim", "horaFim", "local", "codigo", "moeda", "link", "obs", "cidade", "mapa", "periodo"].forEach((k) => { if (f.elements[k]) it[k] = f.elements[k].value.trim(); });
   it.valor = +f.elements.valor.value || 0; it.status = f.elements.conf.checked ? "confirmado" : "pendente"; it.pago = f.elements.pago.checked;
 }
 function abrirEd(id, dia, tipo) {
@@ -836,6 +864,8 @@ document.addEventListener("click", async (e) => {
   const prm = c("[data-prm]"); if (CFG && prm) { readCfg(); CFG.pessoas.splice(+prm.dataset.prm, 1); return drawCfg(); }
   const vw = c("[data-view]");
   if (vw) { S.view = vw.dataset.view; try { localStorage.setItem("v-view", S.view); } catch (x) {} window.scrollTo(0, 0); return render(); }
+  const nb = c("[data-nota]");
+  if (nb) { S.notaAberta = nb.dataset.nota; render(); const inp = $("notaIn"); if (inp) inp.focus(); return; }
   const sg = c("[data-sugerir]"); if (sg) return abrirEd(null, "", sg.dataset.sugerir);
   const lk = c("[data-like]");
   if (lk) {
@@ -910,7 +940,28 @@ document.addEventListener("submit", async (e) => {
   try { await setDoc(doc(itensRef(), it.id), limpaItem(it)); const novo = ED.novo; fecharSheet(); toast(novo ? "Item adicionado" : "Alterações salvas"); }
   catch (x) { console.error(x); if (!ED) return; ED.busy = false; ED.err = erroTexto(x); drawEd(); }
 });
-document.addEventListener("keydown", (e) => { if (e.key === "Escape" && $("sheetRoot").innerHTML) fecharSheet(); });
+document.addEventListener("keydown", (e) => {
+  if (e.target && e.target.id === "notaIn") {
+    if (e.key === "Enter") { e.preventDefault(); salvarNota(e.target); }
+    if (e.key === "Escape") { S.notaAberta = ""; render(); }
+    return;
+  }
+  if (e.key === "Escape" && $("sheetRoot").innerHTML) fecharSheet();
+});
+document.addEventListener("focusout", (e) => { if (e.target && e.target.id === "notaIn") setTimeout(() => salvarNota(e.target), 0); });
+let salvandoNota = false;
+async function salvarNota(inp) {
+  if (salvandoNota || !inp || inp.dataset.feito) return;
+  inp.dataset.feito = "1";
+  const txt = inp.value.trim(), [dia, per] = String(inp.dataset.chave || "").split("|");
+  S.notaAberta = "";
+  if (!txt || !dia) return render();
+  salvandoNota = true;
+  const it = { tipo: "nota", titulo: txt, data: dia, periodo: per, hora: "", familia: "Geral", cidade: "", ordem: 999, sugeridoPor: email() };
+  it.id = novoId(it);
+  try { await setDoc(doc(itensRef(), it.id), limpaItem(it)); toast("Nota adicionada"); } catch (x) { toast(erroTexto(x)); }
+  salvandoNota = false; render();
+}
 window.addEventListener("hashchange", () => { const id = decodeURIComponent(location.hash.slice(1)); if (id && id !== S.vid && S.viagens.some((v) => v.id === id)) abrirViagem(id); });
 
 /* ---------- início ---------- */
