@@ -278,3 +278,37 @@ body.no-login{background:radial-gradient(120% 70% at 50% 0%,var(--creme) 0%,var(
 .kcard.t-nota{background:var(--bg);border-style:dashed}
 .kcard.t-nota .ico{display:none}
 .kcard.t-nota{grid-template-columns:1fr auto}
+
+/* ---- janela de impressão ---- */
+.pr-top{display:flex;justify-content:space-between;align-items:center}
+.pr-dias{display:grid;grid-template-columns:repeat(auto-fill,minmax(200px,1fr));gap:6px;max-height:40vh;overflow-y:auto;padding:2px}
+.pr-dia{border:1px solid var(--line);border-radius:10px;padding:7px 9px;font-size:14px;align-items:flex-start}
+.pr-dia small{display:block;color:var(--muted);font-size:12px}
+
+/* ---- folha impressa ---- */
+#printRoot{display:none}
+@media print{
+  @page{size:A4;margin:14mm 13mm}
+  body.imprimindo{background:#fff!important;padding:0!important}
+  body.imprimindo>*:not(#printRoot){display:none!important}
+  body.imprimindo #printRoot{display:block;color:#17293b;font-family:var(--body);font-size:10.5pt;line-height:1.38}
+  #printRoot *{-webkit-print-color-adjust:exact;print-color-adjust:exact}
+  .pr-cab{display:flex;flex-direction:row;gap:14px;padding-top:0;align-items:center;border-bottom:2px solid #1f3d5a;padding-bottom:10px;margin-bottom:6px}
+  .pr-cab img{width:64px;height:64px;border-radius:50%}
+  .pr-cab h1{font-family:var(--display);font-size:22pt;margin:0;color:#1f3d5a}
+  .pr-cab p{margin:2px 0 0;color:#5d6b75;font-size:10pt}
+  .pr-secao{break-inside:auto;padding-top:10px}
+  .pr-secao.quebra{break-before:page}
+  .pr-secao h2{font-family:var(--display);font-size:14pt;margin:4px 0 4px;color:#17293b;border-bottom:1px solid #c9d2d8;padding-bottom:3px;break-after:avoid}
+  .pr-secao h2 span{color:#b4192f}
+  .pr-secao h3{font-size:8.5pt;letter-spacing:.08em;text-transform:uppercase;color:#3a93ab;margin:8px 0 2px;break-after:avoid}
+  .pr-it{display:grid;grid-template-columns:13mm 1fr;gap:3mm;padding:3px 0;break-inside:avoid;border-bottom:1px dotted #dbe1e5}
+  .pr-h{font-family:var(--mono);font-size:9.5pt;color:#1f3d5a;font-weight:600}
+  .pr-t{font-weight:700}
+  .pr-t small{font-weight:400;color:#5d6b75;font-size:8.5pt;text-transform:uppercase;letter-spacing:.04em;margin-right:4px}
+  .pr-d{color:#3b4a55;font-size:9.5pt}
+  .pr-o{color:#5d6b75;font-size:9pt;white-space:pre-wrap;margin-top:1px}
+  .pr-dorme{margin:6px 0 0;font-size:9.5pt;color:#1f3d5a;font-style:italic}
+  .pr-vazio{color:#5d6b75;font-style:italic;margin:4px 0}
+  .pr-rod{margin-top:14px;padding-top:6px;border-top:1px solid #c9d2d8;font-size:8pt;color:#8a969e}
+}

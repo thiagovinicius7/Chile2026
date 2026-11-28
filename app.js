@@ -51,6 +51,7 @@ const I = {
   gear: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><circle cx="12" cy="12" r="3"/><path d="M12 2v3M12 19v3M2 12h3M19 12h3M4.9 4.9l2.1 2.1M17 17l2.1 2.1M4.9 19.1L7 17M17 7l2.1-2.1"/></svg>',
   pin: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 21s-7-6.2-7-11a7 7 0 0 1 14 0c0 4.8-7 11-7 11z"/><circle cx="12" cy="10" r="2.3"/></svg>',
   foto: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"><rect x="3" y="5" width="18" height="14" rx="2"/><circle cx="9" cy="10" r="1.6"/><path d="M21 16l-5-5-8 8"/></svg>',
+  print: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"><path d="M7 9V3h10v6"/><rect x="3" y="9" width="18" height="8" rx="2"/><path d="M7 14h10v7H7z"/></svg>',
   heart: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"><path d="M12 20s-7-4.4-7-10a4 4 0 0 1 7-2.6A4 4 0 0 1 19 10c0 5.6-7 10-7 10z"/></svg>',
   back: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M15 6l-6 6 6 6"/></svg>',
   google: '<svg viewBox="0 0 48 48"><path fill="#FFC107" d="M43.6 20.5H42V20H24v8h11.3C33.7 32.7 29.2 36 24 36c-6.6 0-12-5.4-12-12s5.4-12 12-12c3.1 0 5.8 1.2 7.9 3.1l5.7-5.7C34.1 6.1 29.3 4 24 4 12.9 4 4 12.9 4 24s8.9 20 20 20 20-8.9 20-20c0-1.3-.1-2.4-.4-3.5z"/><path fill="#FF3D00" d="M6.3 14.7l6.6 4.8C14.7 15.1 19 12 24 12c3.1 0 5.8 1.2 7.9 3.1l5.7-5.7C34.1 6.1 29.3 4 24 4 16.3 4 9.7 8.3 6.3 14.7z"/><path fill="#4CAF50" d="M24 44c5.2 0 9.9-2 13.4-5.2l-6.2-5.2C29.2 35.1 26.7 36 24 36c-5.2 0-9.6-3.3-11.3-8l-6.5 5C9.5 39.6 16.2 44 24 44z"/><path fill="#1976D2" d="M43.6 20.5H42V20H24v8h11.3c-.8 2.2-2.2 4.2-4.1 5.6l6.2 5.2C37 39.2 44 34 44 24c0-1.3-.1-2.4-.4-3.5z"/></svg>'
@@ -188,7 +189,7 @@ function telaViagem() {
     '<nav class="tabs" aria-label="Seções">' + VIEWS.map((v) => '<button data-view="' + v[0] + '">' + v[1] + "</button>").join("") + "</nav>" +
     '<div class="bar">' +
     '<select id="fam" aria-label="Família"></select><button class="link" id="toggleAll">Abrir todos</button>' +
-    '<span style="display:inline-flex;gap:6px;flex-wrap:wrap"><button class="up" id="addBtn">' + I.plus + 'Adicionar</button><button class="up" id="upBtn" title="PDF ou print de voo, hotel, carro ou passeio">' + I.pdf + "Enviar PDF</button></span></div>" +
+    '<span style="display:inline-flex;gap:6px;flex-wrap:wrap"><button class="up" id="addBtn">' + I.plus + 'Adicionar</button><button class="up" id="upBtn" title="PDF ou print de voo, hotel, carro ou passeio">' + I.pdf + 'Enviar PDF</button><button class="up" id="printBtn">' + I.print + "Imprimir</button></span></div>" +
     '<main id="out"></main>';
   $("app").innerHTML = h;
   render();
@@ -538,7 +539,7 @@ function abrirEd(id, dia, tipo) {
   const it = old ? Object.assign({}, old) : { tipo: tipo || "passeio", sugeridoPor: email(), cidade: "", mapa: "", titulo: "", data: dia || "", hora: "", dataFim: "", horaFim: "", local: "", codigo: "", valor: 0, moeda: "CLP", status: "pendente", pago: false, link: "", obs: "", familia: "Geral" };
   ED = { it, novo: !old, busy: false, err: "", del: false }; drawEd();
 }
-function fecharSheet() { if (DOC && DOC.url) URL.revokeObjectURL(DOC.url); ED = null; UP = null; CFG = null; DOC = null; $("sheetRoot").innerHTML = ""; }
+function fecharSheet() { if (DOC && DOC.url) URL.revokeObjectURL(DOC.url); ED = null; UP = null; CFG = null; DOC = null; PR = null; $("sheetRoot").innerHTML = ""; }
 
 /* ---------- envio de PDF (Gemini) ---------- */
 let UP = null;
@@ -848,6 +849,83 @@ async function excluirDoc() {
   } catch (e) { console.error(e); if (!DOC) return; DOC.busy = false; DOC.del = false; DOC.err = erroTexto(e); drawDoc(); }
 }
 
+
+/* ---------- imprimir o roteiro ---------- */
+let PR = null;
+function diasDaViagem() {
+  const inf = S.info || {}, out = [];
+  if (!inf.inicio || !inf.fim) return out;
+  const d = pd(inf.inicio), fim = pd(inf.fim); let n = 1, g = 0;
+  while (d <= fim && g++ < 120) { out.push({ day: iso(d), n, wd: WD[d.getDay()], dd: d.getDate(), mes: MES[d.getMonth()] }); d.setDate(d.getDate() + 1); n++; }
+  return out;
+}
+function cidadeDoDia(day, lista) {
+  const r = eventosDoDia(day, lista);
+  let cid = r.dorme.length ? itemCidade(r.dorme[0]) : "";
+  if (!cid) for (let i = r.ev.length - 1; i >= 0; i--) { const c = itemCidade(r.ev[i].it); if (c) { cid = c; break; } }
+  return cid;
+}
+function drawPrint() {
+  const lista = S.itens.filter(okFam), dias = diasDaViagem();
+  let h = '<div class="overlay" data-close="1"><div class="sheet" role="dialog" aria-modal="true"><h2>Imprimir roteiro</h2>';
+  if (!dias.length) h += '<p class="hint">Defina as datas da viagem em ⚙ Viagem.</p>';
+  h += '<div class="pr-top"><span class="hint">Escolha os dias</span><span><button type="button" class="link" id="prTodos" style="margin:0">Todos</button> · <button type="button" class="link" id="prNenhum" style="margin:0">Nenhum</button></span></div><div class="pr-dias">';
+  dias.forEach((x) => {
+    h += '<label class="chk pr-dia" for="prd' + x.day + '"><input type="checkbox" id="prd' + x.day + '" data-prdia="' + x.day + '"' + (PR.dias[x.day] ? " checked" : "") + '> <span><b>Dia ' + x.n + "</b> · " + x.wd + " " + x.dd + " " + x.mes + '<small>' + esc(cidadeDoDia(x.day, lista)) + "</small></span></label>";
+  });
+  h += "</div>";
+  h += '<div class="sec">O que entra</div>' +
+    '<label class="chk" for="prObs"><input type="checkbox" id="prObs"' + (PR.obs ? " checked" : "") + "> Observações (horários de funcionamento, dicas)</label>" +
+    '<label class="chk" for="prCod"><input type="checkbox" id="prCod"' + (PR.cod ? " checked" : "") + "> Endereços, telefones e códigos de reserva</label>" +
+    '<label class="chk" for="prPag"><input type="checkbox" id="prPag"' + (PR.pag ? " checked" : "") + "> Um dia por página</label>" +
+    '<p class="hint">' + (S.fam ? "Reservas de " + esc(S.fam) + " (troque no seletor de famílias se quiser outra)." : "Reservas de todos os casais.") + ' No celular, escolha "Salvar como PDF" na tela de impressão para guardar o arquivo.</p>';
+  const n = Object.keys(PR.dias).filter((k) => PR.dias[k]).length;
+  h += '<div class="acts"><span class="hint">' + n + " dia" + (n === 1 ? "" : "s") + '</span><div class="r"><button type="button" class="btn ghost" data-close="1">Fechar</button><button type="button" class="btn" id="prGo"' + (n ? "" : " disabled") + ">Imprimir</button></div></div></div></div>";
+  $("sheetRoot").innerHTML = h;
+}
+function htmlImpressao() {
+  const lista = S.itens.filter(okFam), inf = S.info || {};
+  const dias = diasDaViagem().filter((x) => PR.dias[x.day]);
+  const TIPO = { voo: "Voo", hosp: "Hospedagem", carro: "Carro", passeio: "Passeio", rest: "Restaurante", nota: "Nota" };
+  let h = '<header class="pr-cab"><img src="logo.webp" alt=""><div><h1>' + esc(inf.nome || "Viagem") + "</h1><p>" +
+    (inf.inicio ? fdt(inf.inicio) + " a " + fdtAno(inf.fim) : "") + (S.fam ? " · reservas de " + esc(S.fam) : "") + (inf.viajantes ? "<br>" + esc(inf.viajantes) : "") + "</p></div></header>";
+  dias.forEach((x, i) => {
+    const r = eventosDoDia(x.day, lista), cid = cidadeDoDia(x.day, lista);
+    h += '<section class="pr-secao' + (PR.pag && i ? " quebra" : "") + '"><h2><span>Dia ' + x.n + "</span> " + x.wd + ", " + x.dd + " de " + x.mes + (cid ? " · " + esc(cid) : "") + "</h2>";
+    if (!r.ev.length) h += '<p class="pr-vazio">Dia livre.</p>';
+    let ant = "";
+    r.ev.forEach((e) => {
+      const it = e.it, pe = periodoEv(e);
+      if (pe !== ant) { h += "<h3>" + PERIODOS[PER_IDX[pe]][1] + "</h3>"; ant = pe; }
+      const rotulo = e.label && it.tipo !== "voo" ? e.label : TIPO[it.tipo] || "";
+      const det = [];
+      if (it.tipo === "voo" && it.local) det.push(it.local + (it.horaFim ? ", chega " + it.horaFim : ""));
+      if (PR.cod) {
+        if (it.local && it.tipo !== "voo") det.push(it.local);
+        if (it.codigo) det.push("Código: " + it.codigo);
+      }
+      if (it.familia && it.familia !== "Geral") det.push(it.familia);
+      h += '<div class="pr-it"><div class="pr-h">' + esc(e.hora || "") + '</div><div class="pr-c"><div class="pr-t"><small>' + esc(rotulo) + "</small> " + esc(it.titulo) + "</div>" +
+        (det.length ? '<div class="pr-d">' + esc(det.join(" · ")) + "</div>" : "") +
+        (PR.obs && it.obs ? '<div class="pr-o">' + esc(it.obs) + "</div>" : "") + "</div></div>";
+    });
+    if (r.dorme.length) h += '<p class="pr-dorme">Dorme em: ' + esc(r.dorme.map((d) => d.titulo).join(" / ")) + "</p>";
+    h += "</section>";
+  });
+  h += '<footer class="pr-rod">Impresso em ' + new Date().toLocaleDateString("pt-BR") + " · " + esc(location.host + location.pathname) + "</footer>";
+  return h;
+}
+function imprimir() {
+  let root = $("printRoot");
+  if (!root) { root = document.createElement("div"); root.id = "printRoot"; document.body.appendChild(root); }
+  root.innerHTML = htmlImpressao();
+  fecharSheet();
+  const img = root.querySelector("img");
+  const vai = () => { document.body.classList.add("imprimindo"); setTimeout(() => window.print(), 50); };
+  if (img && !img.complete) { img.onload = vai; img.onerror = vai; } else vai();
+}
+window.addEventListener("afterprint", () => document.body.classList.remove("imprimindo"));
+
 /* ---------- eventos ---------- */
 document.addEventListener("toggle", (e) => { const k = e.target.dataset && e.target.dataset.k; if (k) { S.open[k] = e.target.open; syncToggle(); } }, true);
 document.addEventListener("click", async (e) => {
@@ -897,6 +975,15 @@ document.addEventListener("click", async (e) => {
   const ed = c("[data-edit]"); if (ed) return abrirEd(ed.dataset.edit);
   const ad = c("[data-addday]"); if (ad) return abrirEd(null, ad.dataset.addday);
   if (c("#addBtn")) return abrirEd(null);
+  if (c("#printBtn")) {
+    let salvo = null; try { salvo = JSON.parse(localStorage.getItem("v-print") || "null"); } catch (x) {}
+    PR = Object.assign({ obs: true, cod: true, pag: false }, salvo || {}, { dias: {} });
+    diasDaViagem().forEach((x) => { PR.dias[x.day] = true; });
+    return drawPrint();
+  }
+  if (PR && c("#prTodos")) { diasDaViagem().forEach((x) => { PR.dias[x.day] = true; }); return drawPrint(); }
+  if (PR && c("#prNenhum")) { PR.dias = {}; return drawPrint(); }
+  if (PR && c("#prGo")) { try { localStorage.setItem("v-print", JSON.stringify({ obs: PR.obs, cod: PR.cod, pag: PR.pag })); } catch (x) {} return imprimir(); }
   if (c("#docNovo")) { DOC = { modo: "novo", file: null, nome: "", categoria: CATS_DOC[0], familia: minhaFamilia() || "Geral", busy: false, err: "" }; return drawDoc(); }
   const dd = c("[data-doc]"); if (dd) return abrirDoc(dd.dataset.doc);
   if (DOC && t.id === "docDel") { DOC.del = true; return drawDoc(); }
@@ -925,6 +1012,10 @@ document.addEventListener("click", async (e) => {
 });
 document.addEventListener("change", (e) => {
   const t = e.target;
+  if (PR && t.dataset && t.dataset.prdia) { PR.dias[t.dataset.prdia] = t.checked; return drawPrint(); }
+  if (PR && t.id === "prObs") { PR.obs = t.checked; return; }
+  if (PR && t.id === "prCod") { PR.cod = t.checked; return; }
+  if (PR && t.id === "prPag") { PR.pag = t.checked; return; }
   if (t.id === "planCidade") { S.planCidade = t.value; return render(); }
   if (t.id === "fam") { S.fam = t.value; try { localStorage.setItem("v-fam-" + S.vid, S.fam); } catch (x) {} t.blur(); return render(); }
   if (ED && t.id === "eTipo") { readEd(); return drawEd(); }
