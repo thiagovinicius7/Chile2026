@@ -454,7 +454,6 @@ function ouvirViagens() {
       return telaLista();
     }
     S.info = S.viagens.find((v) => v.id === S.vid) || S.info;
-    if (S.famAuto && !S.fam && minhaFamilia()) S.fam = minhaFamilia();
     render();
   }, (e) => {
     console.error(e); S.carregou = true; S.erroLista = e; telaLista();
@@ -463,8 +462,7 @@ function ouvirViagens() {
 function abrirViagem(id) {
   S.vid = id; S.info = S.viagens.find((v) => v.id === id) || null; S.itens = []; S.fam = ""; S.open = {};
   let salvo = null; try { salvo = localStorage.getItem("v-fam-" + id); } catch (e) {}
-  S.fam = salvo !== null ? salvo : minhaFamilia();
-  S.famAuto = salvo === null;
+  S.fam = salvo !== null ? salvo : ""; // abre com as reservas de todos; a escolha de cada pessoa fica lembrada
   if (location.hash.slice(1) !== id) history.replaceState(null, "", "#" + encodeURIComponent(id));
   if (unsubItens) unsubItens();
   telaViagem();
@@ -649,7 +647,7 @@ function drawCfg() {
     '<select name="pFam" aria-label="Casal"><option value="">Casal…</option>' + famsCfg.map((f) => "<option" + (f === pp.familia ? " selected" : "") + ">" + esc(f) + "</option>").join("") + "</select>" +
     (pp.email === email() ? '<span class="pvoce">você</span>' : '<button type="button" class="prm" data-prm="' + i + '" aria-label="Tirar">×</button>') + "</div>").join("") + "</div>" +
     '<button type="button" class="up full" id="addPessoa" style="justify-self:start">' + I.plus + "Adicionar pessoa</button>" +
-    '<p class="hint full">Use o e-mail da conta Google de cada um. O site abre já mostrando as reservas do casal da pessoa. Quem não estiver aqui não abre a viagem, nem com o link.</p>';
+    '<p class="hint full">Use o e-mail da conta Google de cada um. Quem não estiver aqui não abre a viagem, nem com o link.</p>';
   if (!nova) {
     h += '<div class="sec full">Importar dados</div><div class="pick full"><b>Escolher arquivo .json</b>Arquivo de importação com itens da viagem (por exemplo, o que veio do Claude).<input type="file" id="cImp" accept="application/json,.json"></div>';
     if (CFG.imp) h += '<p class="hint full">' + esc(CFG.imp) + "</p>";
@@ -913,7 +911,7 @@ document.addEventListener("click", async (e) => {
 document.addEventListener("change", (e) => {
   const t = e.target;
   if (t.id === "planCidade") { S.planCidade = t.value; return render(); }
-  if (t.id === "fam") { S.famAuto = false; S.fam = t.value; try { localStorage.setItem("v-fam-" + S.vid, S.fam); } catch (x) {} t.blur(); return render(); }
+  if (t.id === "fam") { S.fam = t.value; try { localStorage.setItem("v-fam-" + S.vid, S.fam); } catch (x) {} t.blur(); return render(); }
   if (ED && t.id === "eTipo") { readEd(); return drawEd(); }
   if (DOC && t.id === "docFile" && t.files && t.files[0]) {
     const f = $("docForm"); DOC.nome = f.elements.nome.value.trim(); DOC.categoria = f.elements.categoria.value; DOC.familia = f.elements.familia.value;
