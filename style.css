@@ -248,3 +248,15 @@ body.no-login{background:radial-gradient(120% 70% at 50% 0%,var(--creme) 0%,var(
 .klist:not(:has(.kcard)){padding-bottom:40px;position:relative}
 .klist:not(:has(.kcard))::before{content:"Arraste para cá";position:absolute;left:0;right:0;bottom:6px;text-align:center;color:var(--muted);font-size:12px;border:1.5px dashed var(--line);border-radius:10px;padding:6px 0}
 .klist:empty::before{display:none}
+
+/* ---- Planejar: coluna Ideias fixa à esquerda enquanto os dias rolam ---- */
+.kcol.ideias{position:sticky;left:0;z-index:3;box-shadow:8px 0 16px -10px rgba(16,34,52,.35)}
+@media (max-width:899px){
+  .kcol.ideias{flex-basis:44vw;padding:8px}
+  .kcol.ideias header select{font-size:12px;padding:3px 6px}
+  .ideias .kcard{grid-template-columns:1fr auto;padding:7px}
+  .ideias .kcard .ico{display:none}
+  .ideias .kcard .ititle{font-size:13px}
+  .ideias .kcard .imeta{font-size:11.5px}
+}
+.kcol.ideias{align-self:stretch;box-shadow:-24px 0 0 var(--bg),8px 0 16px -10px rgba(16,34,52,.35)}
