@@ -320,7 +320,8 @@ function kcard(it) {
 function renderPlan(lista) {
   const inf = S.info || {};
   if (!inf.inicio || !inf.fim) return '<div class="empty"><h3>Defina as datas da viagem</h3>Em ⚙ Viagem, preencha a ida e a volta para aparecerem as colunas dos dias.</div>';
-  const cids = cidadesViagem(), fc = S.planCidade || "";
+  const cids = cidadesViagem().slice(), fc = S.planCidade || "";
+  lista.forEach((i) => { const c = itemCidade(i); if (c && cids.indexOf(c) < 0) cids.push(c); });
   const ideias = lista.filter((i) => movivel(i) && !i.data && (!fc || itemCidade(i) === fc))
     .sort((a, b) => ((b.curtidas || []).length - (a.curtidas || []).length) || String(a.titulo).localeCompare(String(b.titulo)));
   let h = '<p class="hint plan-hint">Segure um card e arraste para um dia. Para tirar do roteiro, arraste de volta para Ideias.</p><div class="kanban">';
@@ -509,8 +510,9 @@ function drawEd() {
   h += fld("eFim", L[1], '<input type="date" id="eFim" name="dataFim" value="' + esc(it.dataFim) + '">');
   h += fld("eHoraFim", "Horário", '<input type="time" id="eHoraFim" name="horaFim" value="' + esc(it.horaFim) + '">');
   const cids = cidadesViagem(), cAtual = it.cidade || (ED.novo ? "" : cidade(it));
-  h += fld("eCid", "Cidade", '<select id="eCid" name="cidade"><option value="">—</option>' + cids.concat(cAtual && cids.indexOf(cAtual) < 0 ? [cAtual] : [])
-    .map((c) => "<option" + (c === cAtual ? " selected" : "") + ">" + esc(c) + "</option>").join("") + "</select>", 1);
+  const todasCid = cids.slice(); S.itens.forEach((x) => { const c = itemCidade(x); if (c && todasCid.indexOf(c) < 0) todasCid.push(c); });
+  h += fld("eCid", "Cidade (escolha ou digite uma nova)", '<input id="eCid" name="cidade" list="listaCid" autocomplete="off" placeholder="Ex.: Frutillar" value="' + esc(cAtual) + '"><datalist id="listaCid">' +
+    todasCid.map((c) => '<option value="' + esc(c) + '">').join("") + "</datalist>", 1);
   h += fld("eLocal", t === "voo" ? "Trecho (ex.: BSB → SCL)" : "Endereço · telefone", '<input id="eLocal" name="local" value="' + esc(it.local) + '">', 1);
   h += fld("eCod", "Código da reserva", '<input id="eCod" name="codigo" value="' + esc(it.codigo) + '">', 1);
   h += fld("eVal", "Valor", '<input type="number" step="0.01" inputmode="decimal" id="eVal" name="valor" value="' + esc(it.valor || "") + '">');
@@ -711,7 +713,9 @@ async function importar(file) {
       const batch = writeBatch(db);
       itens.slice(i, i + 400).forEach((x) => {
         const it = Object.assign({}, x);
-        const existe = S.itens.find((y) => (it.id && y.id === String(it.id)) || chave(y) === chave(it));
+        const chave2 = (x) => normF(x.tipo) + "|" + normF(x.titulo);
+        const mesmoNome = S.itens.filter((y) => chave2(y) === chave2(it));
+        const existe = S.itens.find((y) => it.id && y.id === String(it.id)) || S.itens.find((y) => chave(y) === chave(it)) || (mesmoNome.length === 1 ? mesmoNome[0] : null);
         if (existe) {
           const mud = {};
           for (const k in it) {
