@@ -312,3 +312,4 @@ body.no-login{background:radial-gradient(120% 70% at 50% 0%,var(--creme) 0%,var(
   .pr-vazio{color:#5d6b75;font-style:italic;margin:4px 0}
   .pr-rod{margin-top:14px;padding-top:6px;border-top:1px solid #c9d2d8;font-size:8pt;color:#8a969e}
 }
+.dia-acoes{display:flex;justify-content:space-between;gap:10px;flex-wrap:wrap;align-items:center}

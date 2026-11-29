@@ -52,6 +52,7 @@ const I = {
   pin: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 21s-7-6.2-7-11a7 7 0 0 1 14 0c0 4.8-7 11-7 11z"/><circle cx="12" cy="10" r="2.3"/></svg>',
   foto: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"><rect x="3" y="5" width="18" height="14" rx="2"/><circle cx="9" cy="10" r="1.6"/><path d="M21 16l-5-5-8 8"/></svg>',
   print: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"><path d="M7 9V3h10v6"/><rect x="3" y="9" width="18" height="8" rx="2"/><path d="M7 14h10v7H7z"/></svg>',
+  video: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round" style="width:15px;height:15px;vertical-align:-3px;margin-right:4px"><rect x="3" y="6" width="13" height="12" rx="2"/><path d="M16 10l5-3v10l-5-3z"/></svg>',
   heart: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"><path d="M12 20s-7-4.4-7-10a4 4 0 0 1 7-2.6A4 4 0 0 1 19 10c0 5.6-7 10-7 10z"/></svg>',
   back: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M15 6l-6 6 6 6"/></svg>',
   google: '<svg viewBox="0 0 48 48"><path fill="#FFC107" d="M43.6 20.5H42V20H24v8h11.3C33.7 32.7 29.2 36 24 36c-6.6 0-12-5.4-12-12s5.4-12 12-12c3.1 0 5.8 1.2 7.9 3.1l5.7-5.7C34.1 6.1 29.3 4 24 4 12.9 4 4 12.9 4 24s8.9 20 20 20 20-8.9 20-20c0-1.3-.1-2.4-.4-3.5z"/><path fill="#FF3D00" d="M6.3 14.7l6.6 4.8C14.7 15.1 19 12 24 12c3.1 0 5.8 1.2 7.9 3.1l5.7-5.7C34.1 6.1 29.3 4 24 4 16.3 4 9.7 8.3 6.3 14.7z"/><path fill="#4CAF50" d="M24 44c5.2 0 9.9-2 13.4-5.2l-6.2-5.2C29.2 35.1 26.7 36 24 36c-5.2 0-9.6-3.3-11.3-8l-6.5 5C9.5 39.6 16.2 44 24 44z"/><path fill="#1976D2" d="M43.6 20.5H42V20H24v8h11.3c-.8 2.2-2.2 4.2-4.1 5.6l6.2 5.2C37 39.2 44 34 44 24c0-1.3-.1-2.4-.4-3.5z"/></svg>'
@@ -280,7 +281,7 @@ function renderTempo(lista) {
         return (pe !== ant ? '<div class="per-h">' + PERIODOS[PER_IDX[pe]][1] + "</div>" : "") + itemHTML(e.it, e);
       }).join("") : '<div class="none">Dia livre por enquanto.</div>') +
       r.dorme.map((it) => '<div class="sleep">' + I.bed + "Dorme em: " + esc(it.titulo) + (it.familia && it.familia !== "Geral" ? " (" + esc(it.familia) + ")" : "") + "</div>").join("") +
-      '<button class="link" style="margin:0;align-self:flex-start" data-addday="' + day + '">+ adicionar neste dia</button></div></details>';
+      '<div class="dia-acoes"><button class="link" style="margin:0" data-addday="' + day + '">+ adicionar neste dia</button><button class="link" style="margin:0" data-videodia="' + day + '">' + I.video + 'Copiar o dia para o vídeo</button></div></div></details>';
     d.setDate(d.getDate() + 1); n++;
   }
   return h;
@@ -850,6 +851,17 @@ async function excluirDoc() {
 }
 
 
+
+/* ---------- copiar o dia para o vídeo (skill do Claude) ---------- */
+function textoVideoDia(day) {
+  const lista = S.itens.filter(okFam), dias = diasDaViagem(), x = dias.find((d) => d.day === day) || {};
+  const r = eventosDoDia(day, lista);
+  const itens = r.ev.map((e) => ({ hora: e.hora || "", periodo: periodoEv(e), tipo: e.it.tipo, titulo: (e.label && e.it.tipo !== "voo" ? e.label + ": " : "") + (e.it.titulo || "") }))
+    .filter((i) => i.titulo);
+  const dados = { dia: x.n, total_dias: dias.length, data: day, cidade: cidadeDoDia(day, lista), viagem: (S.info && S.info.nome) || "", itens, fim: dias.length && dias[dias.length - 1].day === day };
+  return "Vídeo do dia " + x.n + " — junto com as fotos e vídeos deste dia:\n```json\n" + JSON.stringify(dados, null, 1) + "\n```";
+}
+
 /* ---------- imprimir o roteiro ---------- */
 let PR = null;
 function diasDaViagem() {
@@ -975,6 +987,13 @@ document.addEventListener("click", async (e) => {
   const ed = c("[data-edit]"); if (ed) return abrirEd(ed.dataset.edit);
   const ad = c("[data-addday]"); if (ad) return abrirEd(null, ad.dataset.addday);
   if (c("#addBtn")) return abrirEd(null);
+  const vd = c("[data-videodia]");
+  if (vd) {
+    const txt = textoVideoDia(vd.dataset.videodia);
+    try { await navigator.clipboard.writeText(txt); toast("Copiado! Cole no Claude junto com as fotos e vídeos"); }
+    catch (x) { CFG = null; $("sheetRoot").innerHTML = '<div class="overlay" data-close="1"><div class="sheet"><h2>Copie este texto</h2><textarea id="vdTxt" style="min-height:240px">' + esc(txt) + '</textarea><div class="acts"><div class="r"><button type="button" class="btn" data-close="1">Fechar</button></div></div></div></div>'; const ta = $("vdTxt"); ta.focus(); ta.select(); }
+    return;
+  }
   if (c("#printBtn")) {
     let salvo = null; try { salvo = JSON.parse(localStorage.getItem("v-print") || "null"); } catch (x) {}
     PR = Object.assign({ obs: true, cod: true, pag: false }, salvo || {}, { dias: {} });
