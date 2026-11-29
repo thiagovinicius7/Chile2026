@@ -1,6 +1,7 @@
 #!/usr/bin/env python3
-"""Vídeo do dia — vlog de viagem com cara de câmera de mão (REC, data, grão leve),
-cor vibrante, cortes no ritmo da música, transições fluidas e legendas animadas.
+"""Vídeo do dia — vlog de viagem de mochilão: cor natural e quente, grão fino de filme,
+carimbo de data de câmera antiga, cortes calmos no ritmo do violão, fusões suaves e
+legendas de diário de viagem (serifa + letra de mão).
 
 Uso:
   python3 video_do_dia.py --midias PASTA --roteiro dia.json --musica musica.mp3 --saida dia3.mp4
@@ -22,12 +23,12 @@ except Exception:
     pass
 
 W, H, FPS = 1080, 1920, 30
-X = 0.30                      # duração das transições (s)
+X = 0.60                      # duração das fusões (s)
 AQUI = os.path.dirname(os.path.abspath(__file__))
 FONTES = os.path.join(AQUI, "fontes")
 FOTO = (".jpg", ".jpeg", ".png", ".webp", ".heic", ".heif")
 VIDEO = (".mp4", ".mov", ".m4v", ".3gp", ".webm", ".mkv")
-CORAL, AZUL, CREME = (255, 94, 77), (58, 147, 171), (255, 246, 232)
+CREME, AREIA, CARIMBO = (250, 244, 232), (236, 214, 178), (255, 156, 66)
 MESES = ["jan", "fev", "mar", "abr", "mai", "jun", "jul", "ago", "set", "out", "nov", "dez"]
 MESES_OSD = ["JAN", "FEV", "MAR", "ABR", "MAI", "JUN", "JUL", "AGO", "SET", "OUT", "NOV", "DEZ"]
 SEMANA = ["segunda", "terça", "quarta", "quinta", "sexta", "sábado", "domingo"]
@@ -49,8 +50,8 @@ def fonte(nome, tam, peso=None):
     f = ImageFont.truetype(os.path.join(FONTES, nome), tam)
     if nome.startswith("Bricolage"):
         f.set_variation_by_axes([96, peso or 800, 100])     # opsz, wght, wdth
-    elif nome.startswith("Caveat"):
-        f.set_variation_by_axes([peso or 700])
+    elif nome.startswith(("Caveat", "Montserrat")):
+        f.set_variation_by_axes([peso or 600])
     return f
 
 
@@ -141,7 +142,7 @@ def folha_contato(midias, saida):
     linhas = math.ceil(len(midias) / cols)
     folha = Image.new("RGB", (cols * tw, linhas * (th + 50)), (20, 24, 28))
     d = ImageDraw.Draw(folha)
-    f = fonte("Bricolage.ttf", 22, 600)
+    f = fonte("Montserrat.ttf", 22, 600)
     for i, m in enumerate(midias):
         if m["tipo"] == "foto":
             im = Image.open(m["arq"])
@@ -200,8 +201,8 @@ def ritmo(musica):
 
 # ---------------- planejamento ----------------
 def planejar(midias, beat, alvo):
-    nf = max(2, round(2.2 / beat))      # foto ~2,2 s
-    nv = max(3, round(3.6 / beat))      # trecho de vídeo ~3,6 s
+    nf = max(2, round(3.2 / beat))      # foto ~3,2 s (ritmo de violão, sem pressa)
+    nv = max(3, round(4.6 / beat))      # trecho de vídeo ~4,6 s
     segs = []
     for m in midias:
         if m["tipo"] == "foto":
@@ -231,9 +232,11 @@ def planejar(midias, beat, alvo):
 
 
 # ---------------- render de cada trecho ----------------
-COR = ("eq=contrast=1.07:saturation=1.32:brightness=0.012:gamma=0.98,"
-       "colorbalance=rs=0.035:bs=-0.035:rm=0.025:bm=-0.02:rh=0.02:bh=-0.01")
-TEXTURA = ("rgbashift=rh=-2:bh=2,vignette=angle=PI/5.4,noise=alls=4:allf=t+u,unsharp=5:5:0.35")
+# cor natural com leve calor de filme: pretos um pouco levantados, altas suaves, saturação quase original
+COR = ("eq=contrast=1.02:saturation=1.03:gamma=1.01,"
+       "colorbalance=rs=0.02:bs=-0.02:rm=0.015:bm=-0.015:rh=0.015:bh=-0.02,"
+       "curves=all='0/0.035 0.5/0.505 1/0.975'")
+TEXTURA = "vignette=angle=PI/7,noise=alls=3:allf=t"
 
 
 def filtro_trecho(seg, i):
@@ -242,11 +245,11 @@ def filtro_trecho(seg, i):
     frames = int(round(L * FPS))
     if m["tipo"] == "foto":
         dirx, diry = random.Random(i).choice([(1, 0), (-1, 0), (0, 1), (0, -1), (1, 1)])
-        zexp = "1.0+0.10*on/%d" % frames
+        zexp = "1.0+0.06*on/%d" % frames
         xexp = "(iw-iw/zoom)/2+%d*(iw-iw/zoom)/2*(on/%d-0.5)" % (dirx, frames)
         yexp = "(ih-ih/zoom)/2+%d*(ih-ih/zoom)/2*(on/%d-0.5)" % (diry, frames)
         if paisagem:
-            base = ("[0:v]split[a][b];[a]scale=%d:%d:force_original_aspect_ratio=increase,crop=%d:%d,gblur=sigma=45,eq=brightness=-0.06:saturation=1.2[bg];"
+            base = ("[0:v]split[a][b];[a]scale=%d:%d:force_original_aspect_ratio=increase,crop=%d:%d,gblur=sigma=45,eq=brightness=-0.09:saturation=0.9[bg];"
                     "[b]scale=%d:-2[fg];[bg][fg]overlay=(W-w)/2:(H-h)/2,scale=%d:%d,"
                     % (W, H, W, H, W - 60, int(W * 1.5), int(H * 1.5)))
         else:
@@ -254,13 +257,12 @@ def filtro_trecho(seg, i):
         mov = "zoompan=z='%s':x='%s':y='%s':d=1:s=%dx%d:fps=%d," % (zexp, xexp, yexp, W, H, FPS)
     else:
         if paisagem:
-            base = ("[0:v]split[a][b];[a]scale=%d:%d:force_original_aspect_ratio=increase,crop=%d:%d,gblur=sigma=45,eq=brightness=-0.06:saturation=1.2[bg];"
+            base = ("[0:v]split[a][b];[a]scale=%d:%d:force_original_aspect_ratio=increase,crop=%d:%d,gblur=sigma=45,eq=brightness=-0.09:saturation=0.9[bg];"
                     "[b]scale=%d:-2[fg];[bg][fg]overlay=(W-w)/2:(H-h)/2," % (W, H, W, H, W))
         else:
             base = "[0:v]scale=%d:%d:force_original_aspect_ratio=increase,crop=%d:%d," % (W, H, W, H)
-        mov = "fps=%d,zoompan=z='1.0+0.05*on/%d':x='(iw-iw/zoom)/2':y='(ih-ih/zoom)/2':d=1:s=%dx%d:fps=%d," % (FPS, frames, W, H, FPS)
-    glow = "split[c][d];[d]gblur=sigma=22,eq=brightness=0.04[g];[c][g]blend=all_mode=screen:all_opacity=0.13,"
-    return base + mov + COR + "," + glow + TEXTURA + ",setsar=1,format=yuv420p[v]"
+        mov = "fps=%d,zoompan=z='1.0+0.03*on/%d':x='(iw-iw/zoom)/2':y='(ih-ih/zoom)/2':d=1:s=%dx%d:fps=%d," % (FPS, frames, W, H, FPS)
+    return base + mov + COR + "," + TEXTURA + ",setsar=1,format=yuv420p[v]"
 
 
 def render_trecho(seg, i, tmp):
@@ -283,7 +285,7 @@ def render_trecho(seg, i, tmp):
     return dst
 
 
-TRANS = ["smoothleft", "zoomin", "smoothup", "fadewhite", "smoothright", "circleopen", "slideleft", "dissolve", "smoothdown", "fadewhite"]
+TRANS = ["fade", "fade", "dissolve", "fade", "smoothleft", "fade", "dissolve", "fade"]   # fusões calmas, um deslize de vez em quando
 
 
 def juntar(arquivos, segs, tmp):
@@ -298,7 +300,7 @@ def juntar(arquivos, segs, tmp):
     pv, pa = "[0:v]", "[0:a]"
     for k in range(1, len(arquivos)):
         off += segs[k - 1]["L"] - X
-        t = TRANS[(k * 7 + k // 3) % len(TRANS)]
+        t = TRANS[k % len(TRANS)]
         fv.append("%s[%d:v]xfade=transition=%s:duration=%.3f:offset=%.3f[v%d]" % (pv, k, t, X, off, k))
         fa.append("%s[%d:a]acrossfade=d=%.3f:c1=tri:c2=tri[a%d]" % (pa, k, X, k))
         pv, pa = "[v%d]" % k, "[a%d]" % k
@@ -322,42 +324,54 @@ def clamp(x):
 
 
 class Camada:
+    """Legendas em estilo diário de viagem + carimbo de data laranja de câmera de filme."""
+
     def __init__(self, info, segs, total):
         self.info, self.segs, self.total = info, segs, total
-        self.f_osd = fonte("VT323.ttf", 62)
-        self.f_osd_p = fonte("VT323.ttf", 50)
-        self.f_dia = fonte("Bricolage.ttf", 230, 800)
-        self.f_cid = fonte("Bricolage.ttf", 150, 800)
-        self.f_mao = fonte("Caveat.ttf", 82, 700)
-        self.f_tag = fonte("Bricolage.ttf", 38, 700)
-        self.f_tit = fonte("Bricolage.ttf", 78, 800)
-        self.f_frase = fonte("Caveat.ttf", 92, 700)
+        self.f_carimbo = fonte("VT323.ttf", 58)
+        self.f_rot = fonte("Montserrat.ttf", 30, 600)
+        self.f_rot_p = fonte("Montserrat.ttf", 27, 600)
+        self.f_cid = fonte("DMSerif.ttf", 176)
+        self.f_tit = fonte("DMSerif.ttf", 84)
+        self.f_mao = fonte("Caveat.ttf", 78, 600)
+        self.f_frase = fonte("Caveat.ttf", 98, 600)
+        self.f_fim = fonte("Caveat.ttf", 160, 700)
         self.inicios = []
         t = 0.0
         for s in segs:
             self.inicios.append(t)
             t += s["L"] - X
         self.legendas = self._legendas()
+        self.grad = self._gradiente()
 
-    # momento do vídeo -> horário da mídia (para o relógio do visor)
     def relogio(self, t):
         k = max(i for i, a in enumerate(self.inicios) if a <= t + 1e-6)
         return self.segs[k]["m"]["quando"] + dt.timedelta(seconds=t - self.inicios[k])
 
+    def _gradiente(self):
+        """Sombra suave na parte de baixo, só enquanto há legenda (deixa o texto legível sem caixa)."""
+        g = Image.new("L", (1, H), 0)
+        for y in range(H):
+            v = clamp((y - H * 0.55) / (H * 0.45))
+            g.putpixel((0, y), int(150 * v ** 1.6))
+        g = g.resize((W, H))
+        cam = Image.new("RGBA", (W, H), (10, 8, 6, 0))
+        cam.putalpha(g)
+        return cam
+
     def _legendas(self):
         info, segs, out, usados = self.info, self.segs, [], set()
-        intro_fim = 3.0
+        intro_fim = 3.8
         frases = info.get("legendas") or {}
-        for k, s in enumerate(segs):            # frases escritas para arquivos específicos
+        for k, s in enumerate(segs):
             fr = frases.get(s["m"]["nome"])
-            if fr and s.get("parte", 0) == 0 and self.inicios[k] >= intro_fim - 0.5 and self.inicios[k] + 3 < self.total - 3.2 \
-                    and all(abs(self.inicios[k] - c["t"]) > 3.2 for c in out):
-                out.append({"t": max(self.inicios[k] + 0.15, intro_fim), "tipo": "frase", "texto": fr, "dur": min(2.8, s["L"] + 0.6)})
+            if fr and s.get("parte", 0) == 0 and self.inicios[k] >= intro_fim - 0.5 and self.inicios[k] + 3.4 < self.total - 3.6 \
+                    and all(abs(self.inicios[k] - c["t"]) > 3.6 for c in out):
+                out.append({"t": max(self.inicios[k] + 0.4, intro_fim), "tipo": "frase", "texto": fr, "dur": min(3.2, s["L"])})
                 usados.add(k)
         data = dt.date.fromisoformat(info["data"]) if info.get("data") else None
-        livre_em = [0.0]
         def cabe(t0, dur):
-            return all(not (t0 < c["t"] + c["dur"] + 0.3 and c["t"] < t0 + dur + 0.3) for c in out)
+            return all(not (t0 < c["t"] + c["dur"] + 0.4 and c["t"] < t0 + dur + 0.4) for c in out)
         itens = []
         for it in info.get("itens", []):
             hora = it.get("hora") or PERIODO_HORA.get(it.get("periodo", ""), "")
@@ -367,182 +381,179 @@ class Camada:
         for hora, it in itens:
             alvo = dt.datetime.combine(data, dt.time.fromisoformat(hora)).replace(tzinfo=segs[0]["m"]["quando"].tzinfo)
             for k, s in enumerate(segs):
-                if k in usados or self.inicios[k] < intro_fim - 0.3:
+                if k in usados:
                     continue
                 q = s["m"]["quando"]
                 if not (alvo - dt.timedelta(minutes=40) <= q <= alvo + dt.timedelta(hours=3)):
                     continue
-                t0 = self.inicios[k] + 0.2
-                if not cabe(t0, 2.9) or t0 + 2.9 > self.total - 3.2:
+                t0 = max(self.inicios[k] + 0.4, intro_fim + 0.1)
+                if t0 + 2.6 > self.inicios[k] + s["L"] or not cabe(t0, 3.3) or t0 + 3.3 > self.total - 3.6:
                     continue
                 tag = PERIODO_ROT.get(it.get("periodo", "")) if it.get("tipo") in ("rest", "nota") else None
                 tag = tag or ROTULO.get(it.get("tipo", ""), "")
-                out.append({"t": t0, "tipo": "lugar", "tag": tag, "texto": it["titulo"], "dur": 2.9})
+                out.append({"t": t0, "tipo": "lugar", "tag": tag, "hora": hora, "texto": it["titulo"], "dur": 3.3})
                 usados.add(k)
                 break
         out.sort(key=lambda c: c["t"])
         return out
 
     def chave(self, t):
-        rec = int(t * 2) % 2 == 0
-        hora = self.relogio(t).strftime("%H:%M")
         ani = []
-        if t < 3.4 or t > self.total - 3.2:
+        if t < 4.2 or t > self.total - 3.6:
             ani.append(round(t * FPS))
         for i, c in enumerate(self.legendas):
-            if c["t"] <= t <= c["t"] + c["dur"]:
+            if c["t"] - 0.3 <= t <= c["t"] + c["dur"] + 0.3:
                 rel = t - c["t"]
-                ani.append((i, round(rel * FPS) if rel < 0.7 or rel > c["dur"] - 0.45 else "fixo"))
-        return (rec, hora, tuple(ani))
+                ani.append((i, round(rel * FPS) if rel < 0.9 or rel > c["dur"] - 0.7 else "fixo"))
+        return (self.relogio(t).date(), tuple(ani))
 
-    def sombra(self, base, desenho, raio=10, alfa=150, desloc=(0, 6)):
-        sh = Image.new("RGBA", base.size, (0, 0, 0, 0))
-        desenho(ImageDraw.Draw(sh), (0, 0, 0, alfa), desloc)
-        sh = sh.filter(ImageFilter.GaussianBlur(raio))
-        base.alpha_composite(sh)
-        desenho(ImageDraw.Draw(base), None, (0, 0))
-
-    def quadro(self, t):
-        img = Image.new("RGBA", (W, H), (0, 0, 0, 0))
-        d = ImageDraw.Draw(img)
-        branco = (255, 255, 255, 235)
-        # cantos do visor
-        m, L, e = 54, 70, 5
-        for (x, y, sx, sy) in [(m, m, 1, 1), (W - m, m, -1, 1), (m, H - m, 1, -1), (W - m, H - m, -1, -1)]:
-            d.rectangle(sorted([x, x + sx * L]) and [min(x, x + sx * L), min(y, y + sy * e), max(x, x + sx * L), max(y, y + sy * e)], fill=branco)
-            d.rectangle([min(x, x + sx * e), min(y, y + sy * L), max(x, x + sx * e), max(y, y + sy * L)], fill=branco)
-        # REC piscando
-        if int(t * 2) % 2 == 0:
-            d.ellipse([96, 112, 128, 144], fill=(255, 45, 45, 255))
-        d.text((142, 98), "REC", font=self.f_osd, fill=branco)
-        # bateria
-        bx, by = W - 210, 108
-        d.rectangle([bx, by, bx + 96, by + 40], outline=branco, width=4)
-        d.rectangle([bx + 96, by + 12, bx + 104, by + 28], fill=branco)
-        for i in range(3):
-            d.rectangle([bx + 10 + i * 28, by + 9, bx + 30 + i * 28, by + 31], fill=branco)
-        # data e hora
-        q = self.relogio(t)
-        d.text((96, H - 168), "%s %02d %d" % (MESES_OSD[q.month - 1], q.day, q.year), font=self.f_osd, fill=branco)
-        d.text((W - 96 - d.textlength(q.strftime("%H:%M"), font=self.f_osd), H - 168), q.strftime("%H:%M"), font=self.f_osd, fill=branco)
-        d.text((96, H - 222), "DIA %s" % self.info.get("dia", ""), font=self.f_osd_p, fill=(255, 255, 255, 200))
-
-        self.abertura(img, t)
-        self.encerramento(img, t)
-        for c in self.legendas:
-            if c["t"] <= t <= c["t"] + c["dur"]:
-                (self.leg_lugar if c["tipo"] == "lugar" else self.leg_frase)(img, c, t - c["t"])
-        return img
-
-    def texto_camada(self, texto, fonte_, cor, pad=0):
+    # ---- utilidades de texto ----
+    def texto_camada(self, texto, fonte_, cor, espaco=0):
+        if espaco:
+            larg = sum(fonte_.getlength(ch) for ch in texto) + espaco * (len(texto) - 1)
+            asc, desc = fonte_.getmetrics()
+            cam = Image.new("RGBA", (int(larg) + 40, asc + desc + 40), (0, 0, 0, 0))
+            dd = ImageDraw.Draw(cam); x = 20
+            for ch in texto:
+                dd.text((x, 20), ch, font=fonte_, fill=cor)
+                x += fonte_.getlength(ch) + espaco
+            return cam
         caixa = fonte_.getbbox(texto)
-        w, h = caixa[2] - caixa[0] + pad * 2, caixa[3] - caixa[1] + pad * 2
+        w, h = caixa[2] - caixa[0], caixa[3] - caixa[1]
         cam = Image.new("RGBA", (w + 40, h + 40), (0, 0, 0, 0))
-        dd = ImageDraw.Draw(cam)
-        dd.text((20 + pad - caixa[0], 20 + pad - caixa[1]), texto, font=fonte_, fill=cor)
+        ImageDraw.Draw(cam).text((20 - caixa[0], 20 - caixa[1]), texto, font=fonte_, fill=cor)
         return cam
 
-    def colar(self, base, cam, cx, cy, escala=1.0, ang=0.0, alfa=1.0, sombra=True):
-        if escala <= 0.01 or alfa <= 0.01:
+    def colar(self, base, cam, x, cy, alfa=1.0, centro=True, sombra=True, ang=0.0):
+        if alfa <= 0.01:
             return
-        if escala != 1.0:
-            cam = cam.resize((max(1, int(cam.width * escala)), max(1, int(cam.height * escala))), Image.LANCZOS)
         if ang:
             cam = cam.rotate(ang, resample=Image.BICUBIC, expand=True)
         if alfa < 1:
-            a = cam.getchannel("A").point(lambda v: int(v * alfa))
-            cam.putalpha(a)
-        x, y = int(cx - cam.width / 2), int(cy - cam.height / 2)
+            cam = cam.copy(); cam.putalpha(cam.getchannel("A").point(lambda v: int(v * alfa)))
+        x0 = int(x - cam.width / 2) if centro else int(x - 20)
+        y0 = int(cy - cam.height / 2)
         if sombra:
             sh = Image.new("RGBA", cam.size, (0, 0, 0, 0))
-            sh.putalpha(cam.getchannel("A").point(lambda v: int(v * 0.55)))
-            sh = sh.filter(ImageFilter.GaussianBlur(14))
-            base.alpha_composite(sh, (x + 4, y + 10))
-        base.alpha_composite(cam, (x, y))
+            sh.putalpha(cam.getchannel("A").point(lambda v: int(v * 0.45)))
+            sh = sh.filter(ImageFilter.GaussianBlur(10))
+            base.alpha_composite(sh, (x0 + 2, y0 + 4))
+        base.alpha_composite(cam, (x0, y0))
+
+    def caber(self, cam, maxw):
+        if cam.width > maxw:
+            cam = cam.resize((maxw, int(cam.height * maxw / cam.width)), Image.LANCZOS)
+        return cam
+
+    def alfa_gradiente(self, img, a):
+        if a > 0.01:
+            g = self.grad.copy(); g.putalpha(g.getchannel("A").point(lambda v: int(v * a)))
+            img.alpha_composite(g)
+
+    # ---- quadro ----
+    def quadro(self, t):
+        img = Image.new("RGBA", (W, H), (0, 0, 0, 0))
+        # sombra de baixo só quando há texto
+        a = 0.0
+        if t < 4.2:
+            a = max(a, 1 - clamp((t - 3.3) / 0.8))
+        if t > self.total - 3.6:
+            a = max(a, clamp((t - (self.total - 3.6)) / 0.6))
+        for c in self.legendas:
+            r = t - c["t"]
+            if -0.3 <= r <= c["dur"] + 0.3:
+                a = max(a, clamp((r + 0.3) / 0.6) * (1 - clamp((r - c["dur"] + 0.3) / 0.6)))
+        self.alfa_gradiente(img, a)
+        self.carimbo(img, t)
+        self.abertura(img, t)
+        self.encerramento(img, t)
+        for c in self.legendas:
+            r = t - c["t"]
+            if 0 <= r <= c["dur"]:
+                (self.leg_lugar if c["tipo"] == "lugar" else self.leg_frase)(img, c, r)
+        return img
+
+    def carimbo(self, img, t):
+        """Data laranja no canto, como as câmeras de filme dos anos 90."""
+        q = self.relogio(t)
+        txt = "'%s  %d  %d" % (str(q.year)[2:], q.month, q.day)
+        cam = self.texto_camada(txt, self.f_carimbo, CARIMBO + (235,), espaco=4)
+        brilho = cam.filter(ImageFilter.GaussianBlur(6))
+        x, y = W - 90 - cam.width + 20, H - 200
+        img.alpha_composite(brilho, (x, y)); img.alpha_composite(cam, (x, y))
 
     def abertura(self, img, t):
-        if t > 3.3:
+        if t > 4.2:
             return
         info = self.info
-        sai = clamp((t - 2.75) / 0.5)              # saída
-        # "DIA 3" com pulo
-        p = clamp(t / 0.45)
-        if p > 0:
-            cam = self.texto_camada("DIA %s" % info.get("dia", ""), self.f_dia, CREME + (255,))
-            self.colar(img, cam, W / 2, H * 0.36 - 60 * ease_out(sai), escala=0.55 + 0.45 * ease_out_back(p), ang=-4 * (1 - p) + 3, alfa=1 - sai)
-        # cidade com faixa coral crescendo e letras subindo
-        cid = (info.get("cidade") or "").upper()
-        if cid and t > 0.35:
-            larg = ease_out(clamp((t - 0.35) / 0.4))
-            fw = self.f_cid.getlength(cid) + 70
-            y0 = H * 0.47
-            d = ImageDraw.Draw(img)
-            x0 = W / 2 - fw / 2
-            d.rounded_rectangle([x0, y0 - 92, x0 + fw * larg, y0 + 92], radius=26, fill=CORAL + (int(240 * (1 - sai)),))
-            x = W / 2 - (fw - 70) / 2
-            for i, ch in enumerate(cid):
-                pl = clamp((t - 0.5 - i * 0.045) / 0.35)
-                if pl > 0:
-                    cam = self.texto_camada(ch, self.f_cid, (255, 255, 255, 255))
-                    lw = self.f_cid.getlength(ch)
-                    self.colar(img, cam, x + lw / 2, y0 + 40 * (1 - ease_out_back(pl)), alfa=pl * (1 - sai), sombra=False)
-                    x += lw
-                else:
-                    x += self.f_cid.getlength(ch)
-        # data escrita à mão
-        if info.get("data") and t > 1.0:
+        sai = ease_out(clamp((t - 3.3) / 0.8))
+        def entra(t0, d=0.9):
+            return ease_out(clamp((t - t0) / d))
+        y_base = H * 0.66
+        dia = info.get("dia")
+        rot = ("DIA %s" % dia if dia else "") + ("  ·  " if dia and info.get("viagem") else "") + (info.get("viagem") or "").upper()
+        if rot:
+            p = entra(0.3)
+            cam = self.texto_camada(rot, self.f_rot, CREME + (255,), espaco=7)
+            self.colar(img, self.caber(cam, W - 160), W / 2, y_base - 150 + 16 * (1 - p), alfa=p * (1 - sai))
+        cid = info.get("cidade") or ""
+        if cid:
+            p = entra(0.6, 1.1)
+            cam = self.caber(self.texto_camada(cid, self.f_cid, (255, 255, 255, 255)), W - 140)
+            self.colar(img, cam, W / 2, y_base + 24 * (1 - p), alfa=p * (1 - sai))
+            # linha fina que se abre do centro
+            lw = 220 * entra(1.0, 1.0)
+            if lw > 1:
+                ImageDraw.Draw(img).rectangle([W / 2 - lw / 2, y_base + 112, W / 2 + lw / 2, y_base + 115], fill=AREIA + (int(220 * (1 - sai)),))
+        if info.get("data"):
             dd = dt.date.fromisoformat(info["data"])
-            txt = "%s, %d de %s" % (SEMANA[dd.weekday()], dd.day, MESES[dd.month - 1].replace("dez", "dezembro"))
-            pf = ease_out(clamp((t - 1.0) / 0.5))
-            cam = self.texto_camada(txt, self.f_mao, CREME + (255,))
-            self.colar(img, cam, W / 2, H * 0.565 + 30 * (1 - pf), ang=-3, alfa=pf * (1 - sai))
-        if info.get("viagem") and t > 1.4:
-            pf = ease_out(clamp((t - 1.4) / 0.5))
-            cam = self.texto_camada(info["viagem"].upper(), self.f_tag, (255, 255, 255, 230))
-            self.colar(img, cam, W / 2, H * 0.27, alfa=pf * (1 - sai))
+            mes = ["janeiro", "fevereiro", "março", "abril", "maio", "junho", "julho", "agosto", "setembro", "outubro", "novembro", "dezembro"][dd.month - 1]
+            txt = "%s, %d de %s" % (SEMANA[dd.weekday()], dd.day, mes)
+            p = entra(1.2)
+            cam = self.texto_camada(txt, self.f_mao, AREIA + (255,))
+            self.colar(img, cam, W / 2, y_base + 185 + 14 * (1 - p), alfa=p * (1 - sai), ang=-1.5)
 
     def encerramento(self, img, t):
-        ini = self.total - 3.0
+        ini = self.total - 3.4
         if t < ini:
             return
         r = t - ini
-        txt = "FIM DA VIAGEM" if self.info.get("fim") else "ATÉ AMANHÃ"
-        p = clamp(r / 0.5)
-        cam = self.texto_camada(txt, self.f_cid if len(txt) < 12 else self.f_tit, CREME + (255,))
-        self.colar(img, cam, W / 2, H * 0.44, escala=0.7 + 0.3 * ease_out_back(p), alfa=p)
-        if r > 0.5:
-            pf = ease_out(clamp((r - 0.5) / 0.5))
-            dia, tot = self.info.get("dia"), self.info.get("total_dias")
-            sub = ("dia %s de %s · " % (dia, tot) if dia and tot else "") + (self.info.get("viagem") or "")
-            cam = self.texto_camada(sub, self.f_mao, (255, 255, 255, 255))
-            self.colar(img, cam, W / 2, H * 0.53 + 20 * (1 - pf), ang=-2, alfa=pf)
+        txt = "fim da viagem" if self.info.get("fim") else "até amanhã"
+        p = ease_out(clamp(r / 1.0))
+        cam = self.caber(self.texto_camada(txt, self.f_fim, (255, 255, 255, 255)), W - 140)
+        self.colar(img, cam, W / 2, H * 0.68 + 20 * (1 - p), alfa=p, ang=-2)
+        p2 = ease_out(clamp((r - 0.6) / 0.9))
+        dia, tot = self.info.get("dia"), self.info.get("total_dias")
+        sub = ("DIA %s DE %s" % (dia, tot) if dia and tot else "") + ("  ·  " if dia and tot and self.info.get("viagem") else "") + (self.info.get("viagem") or "").upper()
+        if sub:
+            cam = self.caber(self.texto_camada(sub, self.f_rot_p, AREIA + (255,), espaco=6), W - 160)
+            self.colar(img, cam, W / 2, H * 0.68 + 130 + 12 * (1 - p2), alfa=p2)
 
     def leg_lugar(self, img, c, r):
-        ent = ease_out_back(clamp(r / 0.5))
-        sai = ease_out(clamp((r - (c["dur"] - 0.4)) / 0.4))
-        y = H - 430
-        dx = -W * (1 - ent) - 0 * sai
+        ent = ease_out(clamp(r / 0.9))
+        ent2 = ease_out(clamp((r - 0.25) / 0.9))
+        sai = clamp((r - (c["dur"] - 0.6)) / 0.6)
         alfa = 1 - sai
+        x, y = 96, H - 430
+        # rótulo: alfinete + PASSEIO · 10:00
+        rot = " · ".join([v for v in (c.get("tag"), c.get("hora")) if v])
         d = ImageDraw.Draw(img)
-        if c.get("tag"):
-            tw = self.f_tag.getlength(c["tag"]) + 44
-            d.rounded_rectangle([96 + dx, y - 70 + 30 * sai, 96 + dx + tw, y - 12 + 30 * sai], radius=29, fill=AZUL + (int(245 * alfa),))
-            d.text((118 + dx, y - 62 + 30 * sai), c["tag"], font=self.f_tag, fill=(255, 255, 255, int(255 * alfa)))
-        cam = self.texto_camada(c["texto"], self.f_tit, (255, 255, 255, 255))
-        if cam.width > W - 160:
-            cam = cam.resize((W - 160, int(cam.height * (W - 160) / cam.width)), Image.LANCZOS)
-        self.colar(img, cam, 76 + cam.width / 2 + dx, y + 52 + 30 * sai, alfa=alfa)
-        # sublinhado coral desenhando
-        lw = (cam.width - 40) * ease_out(clamp((r - 0.25) / 0.45))
-        d.rounded_rectangle([96 + dx, y + 104 + 30 * sai, 96 + dx + lw, y + 116 + 30 * sai], radius=6, fill=CORAL + (int(255 * alfa),))
+        a8 = int(255 * ent * alfa)
+        px, py = x + 12, y - 52 + 10 * (1 - ent)
+        d.ellipse([px - 12, py - 14, px + 12, py + 10], fill=AREIA + (a8,))
+        d.polygon([(px - 9, py + 4), (px + 9, py + 4), (px, py + 22)], fill=AREIA + (a8,))
+        d.ellipse([px - 5, py - 7, px + 5, py + 3], fill=(60, 45, 30, a8))
+        if rot:
+            cam = self.texto_camada(rot, self.f_rot_p, AREIA + (255,), espaco=5)
+            self.colar(img, cam, x + 40, py + 2, alfa=ent * alfa, centro=False, sombra=True)
+        cam = self.caber(self.texto_camada(c["texto"], self.f_tit, (255, 255, 255, 255)), W - 180)
+        self.colar(img, cam, x, y + 50 + 18 * (1 - ent2), alfa=ent2 * alfa, centro=False)
 
     def leg_frase(self, img, c, r):
-        p = ease_out_back(clamp(r / 0.45))
-        sai = clamp((r - (c["dur"] - 0.35)) / 0.35)
-        cam = self.texto_camada(c["texto"], self.f_frase, CREME + (255,))
-        if cam.width > W - 140:
-            cam = cam.resize((W - 140, int(cam.height * (W - 140) / cam.width)), Image.LANCZOS)
-        self.colar(img, cam, W / 2, H * 0.73 + 40 * sai, escala=0.6 + 0.4 * p, ang=-3, alfa=1 - sai)
+        p = ease_out(clamp(r / 0.9))
+        sai = clamp((r - (c["dur"] - 0.6)) / 0.6)
+        cam = self.caber(self.texto_camada(c["texto"], self.f_frase, (255, 255, 255, 255)), W - 160)
+        self.colar(img, cam, W / 2, H * 0.74 + 18 * (1 - p), alfa=p * (1 - sai), ang=-1.5)
 
 
 def renderizar_camada(info, segs, total, tmp):
@@ -574,11 +585,11 @@ def renderizar_camada(info, segs, total, tmp):
 def final(juntos, camada, musicas, fase, total, saida):
     ent = ["-i", juntos, "-f", "concat", "-safe", "0", "-i", camada]
     filtros = ["[1:v]fps=%d,format=rgba[ov]" % FPS,
-               "[0:v][ov]overlay=0:0:shortest=1,fade=t=out:st=%.3f:d=0.6,format=yuv420p[v]" % (total - 0.6)]
+               "[0:v][ov]overlay=0:0:shortest=1,fade=t=in:d=0.8,fade=t=out:st=%.3f:d=1.2,format=yuv420p[v]" % (total - 1.2)]
     if musicas:
         ent += ["-stream_loop", "-1", "-i", musicas[0]]
-        filtros += ["[2:a]atrim=start=%.3f,asetpts=PTS-STARTPTS,atrim=0:%.3f,afade=t=in:d=0.6,afade=t=out:st=%.3f:d=2.2,volume=0.85[mus]" % (fase, total, total - 2.2),
-                    "[0:a]volume=0.32,highpass=f=90[amb]",
+        filtros += ["[2:a]atrim=start=%.3f,asetpts=PTS-STARTPTS,atrim=0:%.3f,afade=t=in:d=1.0,afade=t=out:st=%.3f:d=3.0,volume=0.8[mus]" % (fase, total, total - 3.0),
+                    "[0:a]volume=0.35,highpass=f=90[amb]",
                     "[mus][amb]amix=inputs=2:normalize=0:duration=first,alimiter=limit=0.95,aformat=sample_rates=48000:channel_layouts=stereo[a]"]
     else:
         filtros += ["[0:a]volume=1.0,afade=t=out:st=%.3f:d=1.5[a]" % (total - 1.5)]
