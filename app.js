@@ -858,7 +858,11 @@ function textoVideoDia(day) {
   const r = eventosDoDia(day, lista);
   const itens = r.ev.map((e) => ({ hora: e.hora || "", periodo: periodoEv(e), tipo: e.it.tipo, titulo: (e.label && e.it.tipo !== "voo" ? e.label + ": " : "") + (e.it.titulo || "") }))
     .filter((i) => i.titulo);
-  const dados = { dia: x.n, total_dias: dias.length, data: day, cidade: cidadeDoDia(day, lista), viagem: (S.info && S.info.nome) || "", itens, fim: dias.length && dias[dias.length - 1].day === day };
+  const k = dias.findIndex((d) => d.day === day), cid = cidadeDoDia(day, lista);
+  let de = "";
+  for (let i = k - 1; i >= 0 && !de; i--) { const c = cidadeDoDia(dias[i].day, lista); if (c) de = c; }
+  if (de === cid) de = "";
+  const dados = { dia: x.n, total_dias: dias.length, data: day, cidade: cid, de, viagem: (S.info && S.info.nome) || "", itens, fim: dias.length && dias[dias.length - 1].day === day };
   return "Vídeo do dia " + x.n + " — junto com as fotos e vídeos deste dia:\n```json\n" + JSON.stringify(dados, null, 1) + "\n```";
 }
 

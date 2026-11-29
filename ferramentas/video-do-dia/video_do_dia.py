@@ -200,15 +200,23 @@ def ritmo(musica):
 
 
 # ---------------- planejamento ----------------
-def planejar(midias, beat, alvo):
-    nf = max(2, round(3.2 / beat))      # foto ~3,2 s (ritmo de violão, sem pressa)
-    nv = max(3, round(4.6 / beat))      # trecho de vídeo ~4,6 s
+# (transição, duração, vazamento de luz) — repetido ao longo do vídeo
+PLANO = [("fade", 0.55, True), ("hblur", 0.28, False), ("fade", 0.45, False), ("smoothleft", 0.34, False),
+         ("fade", 0.55, True), ("zoomin", 0.30, False), ("hblur", 0.28, False), ("dissolve", 0.45, False)]
+
+
+def planejar(midias, beat, alvo, frases=None):
+    frases = frases or {}
+    nf = max(2, round(2.6 / beat))      # foto ~2,6 s
+    np_ = max(3, round(3.8 / beat))     # polaroide ~3,8 s
+    nv = max(3, round(3.8 / beat))      # trecho de vídeo ~3,8 s
     segs = []
     for m in midias:
         if m["tipo"] == "foto":
-            segs.append({"m": m, "n": nf})
+            pol = m["nome"] in frases
+            segs.append({"m": m, "n": np_ if pol else nf, "polaroide": frases.get(m["nome"]) if pol else None})
         else:
-            cabe = int((m["dur"] - 0.35 - X) / beat)
+            cabe = int((m["dur"] - 0.9) / beat)
             if cabe < 2:
                 continue
             partes = 2 if m["dur"] > 14 else 1
@@ -222,8 +230,13 @@ def planejar(midias, beat, alvo):
             s["n"] = max(2, s["n"] - (1 if s["m"]["tipo"] == "foto" else 2))
     while sum(s["n"] for s in segs) > maxb and len(segs) > 8:  # 2º deixa de fora alguns, espalhando
         segs.pop(random.Random(len(segs)).randrange(1, len(segs) - 1))
-    for s in segs:
-        s["L"] = s["n"] * beat + X
+    if segs[0].get("polaroide"):              # a abertura precisa de uma imagem limpa embaixo
+        segs[0]["polaroide"] = None
+    segs[0]["n"] = max(segs[0]["n"], math.ceil(4.3 / beat))
+    for k, s in enumerate(segs):
+        tr, x, luz = PLANO[k % len(PLANO)] if k < len(segs) - 1 else ("", 0.0, False)
+        s["tr"], s["x"], s["luz"] = tr, x, luz
+        s["L"] = s["n"] * beat + x
         if s["m"]["tipo"] == "video":
             m = s["m"]
             folga = max(0.0, m["dur"] - 0.3 - s["L"])
@@ -239,8 +252,44 @@ COR = ("eq=contrast=1.02:saturation=1.03:gamma=1.01,"
 TEXTURA = "vignette=angle=PI/7,noise=alls=3:allf=t"
 
 
+def polaroide(seg, i, tmp):
+    """Foto em moldura de polaroide, com fita adesiva e a frase escrita à mão."""
+    foto = Image.open(seg["m"]["arq"]).convert("RGB")
+    pw, ph = 760, 950
+    foto = ImageOps.fit(foto, (pw, ph), Image.LANCZOS)
+    b, rod = 34, 200
+    card = Image.new("RGBA", (pw + 2 * b, ph + b + rod), (250, 248, 243, 255))
+    card.paste(foto, (b, b))
+    d = ImageDraw.Draw(card)
+    f = fonte("Caveat.ttf", 84, 600)
+    txt = seg["polaroide"]
+    while f.getlength(txt) > card.width - 70 and f.size > 50:
+        f = fonte("Caveat.ttf", f.size - 4, 600)
+    d.text((card.width / 2, ph + b + rod / 2 + 4), txt, font=f, fill=(48, 44, 40, 255), anchor="mm")
+    ang = random.Random(i).choice([-3.5, 2.8, -2.2, 3.2])
+    card = card.rotate(ang, resample=Image.BICUBIC, expand=True)
+    fita = Image.new("RGBA", (250, 70), (236, 226, 196, 175))
+    fita = fita.rotate(-ang * 1.6 + random.Random(i + 1).choice([-5, 4]), resample=Image.BICUBIC, expand=True)
+    tela = Image.new("RGBA", (card.width + 80, card.height + 120), (0, 0, 0, 0))
+    sombra = Image.new("RGBA", card.size, (0, 0, 0, 0)); sombra.putalpha(card.getchannel("A").point(lambda v: int(v * 0.5)))
+    tela.alpha_composite(sombra.filter(ImageFilter.GaussianBlur(18)), (46, 76))
+    tela.alpha_composite(card, (40, 60))
+    tela.alpha_composite(fita, (int(tela.width / 2 - fita.width / 2), 20))
+    dst = os.path.join(tmp, "polaroide_%03d.png" % i)
+    tela.save(dst)
+    return dst
+
+
 def filtro_trecho(seg, i):
     m, L = seg["m"], seg["L"]
+    if seg.get("polaroide"):
+        frames = int(round(L * FPS))
+        return ("[0:v]scale=%d:%d:force_original_aspect_ratio=increase,crop=%d:%d,gblur=sigma=38,eq=brightness=-0.13:saturation=0.85,"
+                "zoompan=z='1.0+0.05*on/%d':x='(iw-iw/zoom)/2':y='(ih-ih/zoom)/2':d=1:s=%dx%d:fps=%d[bg];"
+                "[2:v]format=rgba[pol];"
+                "[bg][pol]overlay=x='(W-w)/2':y='(H-h)/2-60+170*pow(1-min(t/0.7,1),3)':shortest=1,"
+                % (int(W * 1.1), int(H * 1.1), int(W * 1.1), int(H * 1.1), frames, W, H, FPS)
+                + COR + "," + TEXTURA + ",setsar=1,format=yuv420p[v]")
     paisagem = m["w"] > m["h"] * 1.05
     frames = int(round(L * FPS))
     if m["tipo"] == "foto":
@@ -271,6 +320,8 @@ def render_trecho(seg, i, tmp):
     if m["tipo"] == "foto":
         entrada = ["-loop", "1", "-framerate", str(FPS), "-t", "%.3f" % L, "-i", m["arq"],
                    "-f", "lavfi", "-t", "%.3f" % L, "-i", "anullsrc=r=48000:cl=stereo"]
+        if seg.get("polaroide"):
+            entrada += ["-loop", "1", "-framerate", str(FPS), "-t", "%.3f" % L, "-i", polaroide(seg, i, tmp)]
         audio = ["-map", "1:a"]
     else:
         entrada = ["-ss", "%.3f" % seg["ini"], "-t", "%.3f" % L, "-i", m["arq"]]
@@ -299,10 +350,10 @@ def juntar(arquivos, segs, tmp):
     fv, fa, off = [], [], 0.0
     pv, pa = "[0:v]", "[0:a]"
     for k in range(1, len(arquivos)):
-        off += segs[k - 1]["L"] - X
-        t = TRANS[k % len(TRANS)]
-        fv.append("%s[%d:v]xfade=transition=%s:duration=%.3f:offset=%.3f[v%d]" % (pv, k, t, X, off, k))
-        fa.append("%s[%d:a]acrossfade=d=%.3f:c1=tri:c2=tri[a%d]" % (pa, k, X, k))
+        a = segs[k - 1]
+        off += a["L"] - a["x"]
+        fv.append("%s[%d:v]xfade=transition=%s:duration=%.3f:offset=%.3f[v%d]" % (pv, k, a["tr"], a["x"], off, k))
+        fa.append("%s[%d:a]acrossfade=d=%.3f:c1=tri:c2=tri[a%d]" % (pa, k, a["x"], k))
         pv, pa = "[v%d]" % k, "[a%d]" % k
     run(["ffmpeg", "-v", "error", "-y"] + ent + ["-filter_complex", ";".join(fv + fa), "-map", pv, "-map", pa,
          "-c:v", "libx264", "-preset", "veryfast", "-crf", "16", "-c:a", "aac", "-b:a", "192k", dst])
@@ -340,8 +391,9 @@ class Camada:
         t = 0.0
         for s in segs:
             self.inicios.append(t)
-            t += s["L"] - X
+            t += s["L"] - s["x"]
         self.legendas = self._legendas()
+        self.luzes = [(self.inicios[k + 1] - 0.3, s["x"] + 0.9, k) for k, s in enumerate(segs[:-1]) if s["luz"]]
         self.grad = self._gradiente()
 
     def relogio(self, t):
@@ -365,6 +417,9 @@ class Camada:
         frases = info.get("legendas") or {}
         for k, s in enumerate(segs):
             fr = frases.get(s["m"]["nome"])
+            if s.get("polaroide"):
+                usados.add(k)
+                continue
             if fr and s.get("parte", 0) == 0 and self.inicios[k] >= intro_fim - 0.5 and self.inicios[k] + 3.4 < self.total - 3.6 \
                     and all(abs(self.inicios[k] - c["t"]) > 3.6 for c in out):
                 out.append({"t": max(self.inicios[k] + 0.4, intro_fim), "tipo": "frase", "texto": fr, "dur": min(3.2, s["L"])})
@@ -405,6 +460,9 @@ class Camada:
             if c["t"] - 0.3 <= t <= c["t"] + c["dur"] + 0.3:
                 rel = t - c["t"]
                 ani.append((i, round(rel * FPS) if rel < 0.9 or rel > c["dur"] - 0.7 else "fixo"))
+        for (t0, du, k) in self.luzes:
+            if t0 <= t <= t0 + du:
+                ani.append(("luz", k, round((t - t0) * FPS)))
         return (self.relogio(t).date(), tuple(ani))
 
     # ---- utilidades de texto ----
@@ -424,9 +482,18 @@ class Camada:
         ImageDraw.Draw(cam).text((20 - caixa[0], 20 - caixa[1]), texto, font=fonte_, fill=cor)
         return cam
 
-    def colar(self, base, cam, x, cy, alfa=1.0, centro=True, sombra=True, ang=0.0):
-        if alfa <= 0.01:
+    def colar(self, base, cam, x, cy, alfa=1.0, centro=True, sombra=True, ang=0.0, revela=1.0):
+        if alfa <= 0.01 or revela <= 0.001:
             return
+        if revela < 1:                       # escrita aparecendo da esquerda para a direita
+            cam = cam.copy()
+            borda = 70
+            lim = -borda + (cam.width + borda) * revela
+            masc = Image.linear_gradient("L").rotate(90, expand=True).resize((borda, cam.height))
+            m = Image.new("L", cam.size, 0)
+            m.paste(255, (0, 0, max(0, int(lim)), cam.height))
+            m.paste(ImageOps.mirror(masc), (int(lim), 0))
+            cam.putalpha(Image.composite(cam.getchannel("A"), Image.new("L", cam.size, 0), m))
         if ang:
             cam = cam.rotate(ang, resample=Image.BICUBIC, expand=True)
         if alfa < 1:
@@ -464,6 +531,9 @@ class Camada:
             if -0.3 <= r <= c["dur"] + 0.3:
                 a = max(a, clamp((r + 0.3) / 0.6) * (1 - clamp((r - c["dur"] + 0.3) / 0.6)))
         self.alfa_gradiente(img, a)
+        for (t0, du, k) in self.luzes:
+            if t0 <= t <= t0 + du:
+                self.vazamento(img, (t - t0) / du, k)
         self.carimbo(img, t)
         self.abertura(img, t)
         self.encerramento(img, t)
@@ -472,6 +542,27 @@ class Camada:
             if 0 <= r <= c["dur"]:
                 (self.leg_lugar if c["tipo"] == "lugar" else self.leg_frase)(img, c, r)
         return img
+
+    def vazamento(self, img, p, k):
+        """Vazamento de luz quente de filme passando pela tela."""
+        import numpy as np
+        w, h = 135, 240
+        yy, xx = np.mgrid[0:h, 0:w].astype(np.float32)
+        r = random.Random(k)
+        lado = r.choice([-1, 1])
+        env = math.sin(math.pi * p) ** 1.5
+        cx = w * (0.5 - lado * 0.7 + lado * 1.2 * p)
+        cy = h * (0.25 + 0.5 * r.random())
+        d1 = np.exp(-(((xx - cx) / (w * 0.55)) ** 2 + ((yy - cy) / (h * 0.45)) ** 2))
+        d2 = np.exp(-(((xx - cx - lado * w * 0.3) / (w * 0.3)) ** 2 + ((yy - cy + h * 0.15) / (h * 0.25)) ** 2))
+        a = np.clip(d1 * 0.75 + d2 * 0.6, 0, 1) * env
+        cor = np.zeros((h, w, 4), np.uint8)
+        cor[..., 0] = 255
+        cor[..., 1] = np.clip(120 + 95 * d2, 0, 255)
+        cor[..., 2] = np.clip(50 + 60 * d2, 0, 255)
+        cor[..., 3] = (a * 185).astype(np.uint8)
+        camada = Image.fromarray(cor, "RGBA").resize((W, H), Image.BILINEAR)
+        img.alpha_composite(camada)
 
     def carimbo(self, img, t):
         """Data laranja no canto, como as câmeras de filme dos anos 90."""
@@ -490,6 +581,7 @@ class Camada:
         def entra(t0, d=0.9):
             return ease_out(clamp((t - t0) / d))
         y_base = H * 0.66
+        self.rota(img, t, y_base, sai)
         dia = info.get("dia")
         rot = ("DIA %s" % dia if dia else "") + ("  ·  " if dia and info.get("viagem") else "") + (info.get("viagem") or "").upper()
         if rot:
@@ -509,9 +601,43 @@ class Camada:
             dd = dt.date.fromisoformat(info["data"])
             mes = ["janeiro", "fevereiro", "março", "abril", "maio", "junho", "julho", "agosto", "setembro", "outubro", "novembro", "dezembro"][dd.month - 1]
             txt = "%s, %d de %s" % (SEMANA[dd.weekday()], dd.day, mes)
-            p = entra(1.2)
+            p = clamp((t - 1.3) / 1.0)
             cam = self.texto_camada(txt, self.f_mao, AREIA + (255,))
-            self.colar(img, cam, W / 2, y_base + 185 + 14 * (1 - p), alfa=p * (1 - sai), ang=-1.5)
+            self.colar(img, cam, W / 2, y_base + 185, alfa=1 - sai, ang=-1.5, revela=ease_out(p))
+
+    def rota(self, img, t, y_base, sai):
+        """Trajeto tracejado desenhando até o alfinete da cidade do dia."""
+        p = ease_out(clamp((t - 0.15) / 1.4))
+        if p <= 0:
+            return
+        x0, y0 = 190, y_base - 300
+        x2, y2 = W - 230, y_base - 360
+        cx, cy = W * 0.45, y_base - 560
+        def pt(u):
+            return ((1 - u) ** 2 * x0 + 2 * (1 - u) * u * cx + u * u * x2, (1 - u) ** 2 * y0 + 2 * (1 - u) * u * cy + u * u * y2)
+        cam = Image.new("RGBA", (W, H), (0, 0, 0, 0))
+        d = ImageDraw.Draw(cam)
+        cor = CREME + (int(240 * (1 - sai)),)
+        n = 34
+        for j in range(n):
+            u0, u1 = j / n, (j + 0.55) / n
+            if u0 > p:
+                break
+            d.line([pt(u0), pt(min(u1, p))], fill=cor, width=7)
+        d.ellipse([x0 - 13, y0 - 13, x0 + 13, y0 + 13], outline=cor, width=6)
+        de = self.info.get("de")
+        if de:
+            f = self.f_rot_p
+            d.text((x0 - 10, y0 + 30), de.upper(), font=f, fill=AREIA + (int(235 * (1 - sai)),))
+        if p > 0.92:                      # alfinete cai no destino
+            q = ease_out_back(clamp((t - 0.15 - 1.25) / 0.45))
+            yy = y2 - 60 * (1 - q)
+            d.ellipse([x2 - 24, yy - 62, x2 + 24, yy - 14], fill=(232, 96, 64, int(255 * (1 - sai))))
+            d.polygon([(x2 - 19, yy - 30), (x2 + 19, yy - 30), (x2, yy + 4)], fill=(232, 96, 64, int(255 * (1 - sai))))
+            d.ellipse([x2 - 9, yy - 47, x2 + 9, yy - 29], fill=CREME + (int(255 * (1 - sai)),))
+        sh = Image.new("RGBA", (W, H), (0, 0, 0, 0)); sh.putalpha(cam.getchannel("A").point(lambda v: int(v * 0.4)))
+        img.alpha_composite(sh.filter(ImageFilter.GaussianBlur(6)), (2, 4))
+        img.alpha_composite(cam)
 
     def encerramento(self, img, t):
         ini = self.total - 3.4
@@ -519,9 +645,9 @@ class Camada:
             return
         r = t - ini
         txt = "fim da viagem" if self.info.get("fim") else "até amanhã"
-        p = ease_out(clamp(r / 1.0))
+        p = clamp(r / 1.2)
         cam = self.caber(self.texto_camada(txt, self.f_fim, (255, 255, 255, 255)), W - 140)
-        self.colar(img, cam, W / 2, H * 0.68 + 20 * (1 - p), alfa=p, ang=-2)
+        self.colar(img, cam, W / 2, H * 0.68, ang=-2, revela=ease_out(p))
         p2 = ease_out(clamp((r - 0.6) / 0.9))
         dia, tot = self.info.get("dia"), self.info.get("total_dias")
         sub = ("DIA %s DE %s" % (dia, tot) if dia and tot else "") + ("  ·  " if dia and tot and self.info.get("viagem") else "") + (self.info.get("viagem") or "").upper()
@@ -550,10 +676,10 @@ class Camada:
         self.colar(img, cam, x, y + 50 + 18 * (1 - ent2), alfa=ent2 * alfa, centro=False)
 
     def leg_frase(self, img, c, r):
-        p = ease_out(clamp(r / 0.9))
+        p = clamp(r / 1.0)
         sai = clamp((r - (c["dur"] - 0.6)) / 0.6)
         cam = self.caber(self.texto_camada(c["texto"], self.f_frase, (255, 255, 255, 255)), W - 160)
-        self.colar(img, cam, W / 2, H * 0.74 + 18 * (1 - p), alfa=p * (1 - sai), ang=-1.5)
+        self.colar(img, cam, W / 2, H * 0.74, alfa=1 - sai, ang=-1.5, revela=ease_out(p))
 
 
 def renderizar_camada(info, segs, total, tmp):
@@ -621,13 +747,13 @@ def main():
     if a.bpm:
         beat = 60 / a.bpm
     print("ritmo: %.0f bpm" % (60 / beat))
-    segs = planejar(midias, beat, a.duracao)
+    segs = planejar(midias, beat, a.duracao, info.get("legendas"))
     from concurrent.futures import ThreadPoolExecutor
     with ThreadPoolExecutor(max_workers=max(1, min(4, os.cpu_count() or 2))) as ex:
         arqs = list(ex.map(lambda a: render_trecho(a[1], a[0], tmp), enumerate(segs)))
     print("%d trechos prontos" % len(arqs))
     juntos = juntar(arqs, segs, tmp)
-    total = sum(s["L"] for s in segs) - X * (len(segs) - 1)
+    total = sum(s["L"] - s["x"] for s in segs)
     camada = renderizar_camada(info, segs, total, tmp)
     final(juntos, camada, a.musica, fase, total, a.saida)
     print("pronto: %s (%.0f s, %.1f MB)" % (a.saida, total, os.path.getsize(a.saida) / 1e6))
