@@ -432,6 +432,7 @@ function header() {
   $("hStatus").innerHTML = st;
   const sel = $("fam");
   const meu = minhaFamilia();
+  if (S.fam && familias().indexOf(S.fam) < 0) S.fam = ""; // família renomeada: volta para "todos"
   if (document.activeElement !== sel) sel.innerHTML = '<option value="">Reservas de todos</option>' + familias().map((f) => '<option value="' + esc(f) + '"' + (f === S.fam ? " selected" : "") + ">" + esc(f) + (f === meu ? " (vocês)" : "") + "</option>").join("");
 }
 function render() {
