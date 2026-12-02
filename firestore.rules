@@ -34,8 +34,9 @@ service cloud.firestore {
       match /docs/{docId} {
         allow read, write: if membroDe(viagemId);
         match /partes/{parteId} {
-          allow read, write: if membroDe(viagemId)
-            && (request.resource == null || request.resource.data.dados.size() <= 1000000);
+          allow read, delete: if membroDe(viagemId);
+          allow create, update: if membroDe(viagemId)
+            && request.resource.data.dados.size() <= 1000000;
         }
       }
     }
