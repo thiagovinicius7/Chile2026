@@ -746,21 +746,26 @@ async function importar(file) {
       itens.slice(i, i + 400).forEach((x) => {
         const it = Object.assign({}, x);
         const chave2 = (x) => normF(x.tipo) + "|" + normF(x.titulo);
-        const mesmoNome = S.itens.filter((y) => chave2(y) === chave2(it));
-        const existe = S.itens.find((y) => it.id && y.id === String(it.id)) || S.itens.find((y) => chave(y) === chave(it)) || (mesmoNome.length === 1 ? mesmoNome[0] : null);
+        // Procura pelo id; se não achar, pelo nome — mas nunca mexe na reserva de outra família.
+        const mesmaFam = (y) => (y.familia || "Geral") === (it.familia || y.familia || "Geral");
+        const mesmoNome = S.itens.filter((y) => chave2(y) === chave2(it) && mesmaFam(y));
+        const existe = S.itens.find((y) => it.id && y.id === String(it.id))
+          || S.itens.find((y) => chave(y) === chave(it) && mesmaFam(y)) || (mesmoNome.length === 1 ? mesmoNome[0] : null);
+        const troca = Array.isArray(it._substituir) ? it._substituir : [];
         if (existe) {
           const mud = {};
           for (const k in it) {
-            if (k === "id" || PRESERVA.indexOf(k) >= 0) continue;
+            if (k === "id" || k.charAt(0) === "_" || (PRESERVA.indexOf(k) >= 0 && troca.indexOf(k) < 0)) continue;
             const v = it[k];
             if (v === "" || v == null || (Array.isArray(v) && !v.length) || (k === "valor" && !v)) continue;
-            if (k === "obs" && existe.obs && existe.obs.indexOf(v) < 0 && v.indexOf(existe.obs) < 0) { mud.obs = existe.obs + "\n\n" + v; continue; }
+            if (k === "obs" && troca.indexOf("obs") < 0 && existe.obs && existe.obs.indexOf(v) < 0 && v.indexOf(existe.obs) < 0) { mud.obs = existe.obs + "\n\n" + v; continue; }
             mud[k] = v;
           }
           mud.atualizadoPor = email(); mud.atualizadoEm = serverTimestamp();
           batch.set(doc(itensRef(), existe.id), mud, { merge: true }); atualizados++;
         } else {
           if (!it.id) it.id = novoId(it);
+          Object.keys(it).forEach((k) => { if (k.charAt(0) === "_") delete it[k]; });
           batch.set(doc(itensRef(), String(it.id)), limpaItem(it)); novos++;
         }
       });
