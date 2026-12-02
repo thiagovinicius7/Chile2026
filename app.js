@@ -19,13 +19,27 @@ async function ligarAppCheck() {
     .then((m) => m.initializeAppCheck(fb, { provider: new m.ReCaptchaEnterpriseProvider(APPCHECK_SITE_KEY), isTokenAutoRefreshEnabled: true }));
   return appCheckPronto;
 }
+let modeloAtual = GEMINI_MODEL;
+try { modeloAtual = localStorage.getItem("v-gemini") || GEMINI_MODEL; } catch (e) {}
 async function getGemini() {
   if (gemini) return gemini;
   await ligarAppCheck();
   const m = await import("https://www.gstatic.com/firebasejs/11.10.0/firebase-ai.js");
   const ai = m.getAI(fb, { backend: new m.GoogleAIBackend() });
-  gemini = m.getGenerativeModel(ai, { model: GEMINI_MODEL, generationConfig: { responseMimeType: "application/json" } });
+  gemini = m.getGenerativeModel(ai, { model: modeloAtual, generationConfig: { responseMimeType: "application/json" } });
   return gemini;
+}
+// Quando o Google aposenta um modelo, a mensagem de erro diz qual usar: troca e tenta de novo uma vez.
+async function gerarGemini(conteudo) {
+  try { return await (await getGemini()).generateContent(conteudo); }
+  catch (e) {
+    const m = String(e && e.message || ""), sug = (m.match(/use (?:models\/)?(gemini-[\w.-]+)/i) || [])[1];
+    const novo = sug || (modeloAtual !== GEMINI_MODEL ? GEMINI_MODEL : "");
+    if (!novo || novo === modeloAtual || !/404|not found|no longer available|not supported/i.test(m)) throw e;
+    modeloAtual = novo; gemini = null;
+    try { localStorage.setItem("v-gemini", novo); } catch (x) {}
+    return await (await getGemini()).generateContent(conteudo);
+  }
 }
 
 /* ---------- estado ---------- */
@@ -551,7 +565,9 @@ function drawUp() {
     h += '<div class="pick"><b>Escolher PDF ou print</b>E-mail da companhia aérea, reserva do Booking ou Airbnb, voucher de passeio.<input type="file" id="upFile" multiple accept="application/pdf,image/jpeg,image/png,image/webp"' + (b.busy ? " disabled" : "") + "></div>";
     if (b.files.length) h += '<div class="files">' + b.files.map((f, i) => "<span>" + esc(f.name) + (b.busy ? "" : '<button type="button" data-rm="' + i + '">Tirar</button>') + "</span>").join("") + "</div>";
     h += '<label class="f" for="upNota">Algo a acrescentar? (opcional)<textarea id="upNota" placeholder="Ex.: essa reserva é só do Rodrigo e da Carol"' + (b.busy ? " disabled" : "") + ">" + esc(b.nota) + "</textarea></label>";
-    if (b.err) h += '<div class="msg">' + esc(b.err) + (b.errTec ? '<div class="hint" style="margin-top:6px;overflow-wrap:anywhere">Detalhe técnico: ' + esc(b.errTec) + "</div>" : "") + "</div>";
+    h += '<label class="chk" for="upGuardar"><input type="checkbox" id="upGuardar"' + (b.guardar ? " checked" : "") + (b.busy ? " disabled" : "") + "> Guardar também o arquivo em Documentos (para abrir ou imprimir na viagem)</label>";
+    if (b.err) h += '<div class="msg">' + esc(b.err) + (b.errTec ? '<div class="hint" style="margin-top:6px;overflow-wrap:anywhere">Detalhe técnico: ' + esc(b.errTec) + "</div>" : "") +
+      (b.files.length ? '<div class="acts" style="margin-top:8px"><div class="r"><button type="button" class="btn ghost" id="upSoGuardar">Só guardar em Documentos</button></div></div>' : "") + "</div>";
     h += '<div class="acts"><span class="hint">' + (b.busy ? "Lendo a confirmação, pode levar até um minuto…" : "Nada entra na viagem antes de você conferir.") + '</span><div class="r"><button type="button" class="btn ghost" data-close="1">Fechar</button><button type="button" class="btn" id="upGo"' + (b.busy || !b.files.length ? " disabled" : "") + ">" + (b.busy ? "Lendo…" : "Ler confirmação") + "</button></div></div>";
   } else {
     const n = b.sel.filter(Boolean).length;
@@ -566,6 +582,7 @@ function drawUp() {
         '<div class="ititle">' + esc(it.titulo) + '</div><div class="imeta">' + esc(meta.join(" · ")) + "</div>" + (it.obs ? '<div class="imeta">' + esc(it.obs) + "</div>" : "") + "</span></label>";
     });
     if (b.err) h += '<div class="msg">' + esc(b.err) + "</div>";
+    if (b.guardar) h += '<p class="hint">' + (b.busy && b.fase ? esc(b.fase) : "O arquivo também vai para Documentos.") + "</p>";
     h += '<div class="acts"><button type="button" class="btn ghost" id="upBack"' + (b.busy ? " disabled" : "") + '>Voltar</button><div class="r"><button type="button" class="btn" id="upSave"' + (n && !b.busy ? "" : " disabled") + ">" + (b.busy ? "Salvando…" : "Salvar " + n) + "</button></div></div>";
   }
   $("sheetRoot").innerHTML = h + "</div></div>";
@@ -592,8 +609,7 @@ async function organizar() {
       'Responda só com JSON: {"itens":[{"substitui":"id de um item existente que esta confirmação atualiza, ou vazio","tipo":"","titulo":"curto em português, ex.: LATAM LA8108 Brasília → Santiago","data":"AAAA-MM-DD","hora":"HH:MM","dataFim":"AAAA-MM-DD","horaFim":"HH:MM","local":"","codigo":"","valor":0,"moeda":"BRL|CLP|USD","confirmado":true,"pago":false,"link":"","obs":"","familia":"Geral","cidade":""}]}\n' +
       "Regras: data/hora = partida do voo, check-in, retirada do carro ou horário do passeio; dataFim/horaFim = chegada, check-out ou devolução. local = aeroportos (ex.: BSB → SCL) ou endereço · telefone. codigo = localizador ou nº da reserva, com o PIN se houver (ex.: 1234567 (PIN 1234)). valor = total na moeda original, número sem separador de milhar. obs = detalhes úteis e curtos: quartos, passageiros, forma de pagamento, política de cancelamento, quem reservou. familia = Geral se for do grupo todo; senão um destes: " + familias().join(", ") + ". cidade = uma destas, se der para saber: " + cidadesViagem().join(", ") + ". Use substitui quando o código de reserva ou o mesmo voo/hotel já existir na lista. Nunca invente horários, valores ou códigos: deixe vazio ou 0.\n" +
       "ITENS QUE JÁ EXISTEM:\n" + (exist || "(nenhum)") + "\n\n" + (b.nota.trim() ? "OBSERVAÇÃO DE QUEM ENVIOU: " + b.nota.trim() + "\n" : "");
-    const model = await getGemini();
-    const res = await model.generateContent([prompt].concat(partes));
+    const res = await gerarGemini([prompt].concat(partes));
     let r; try { r = JSON.parse(res.response.text()); } catch (e) { throw { code: "json" }; }
     const arr = r && Array.isArray(r.itens) ? r.itens : [];
     const byId = {}; S.itens.forEach((x) => { byId[x.id] = x; });
@@ -638,8 +654,20 @@ async function salvarUp() {
   const b = UP; b.busy = true; b.err = ""; drawUp();
   try {
     const batch = writeBatch(db); let n = 0;
-    b.props.forEach((p, i) => { if (b.sel[i]) { batch.set(doc(itensRef(), p.it.id), limpaItem(p.it)); n++; } });
-    await batch.commit(); fecharSheet(); toast(n + " item(ns) salvos na viagem");
+    const escolhidos = b.props.filter((p, i) => b.sel[i]);
+    escolhidos.forEach((p) => { batch.set(doc(itensRef(), p.it.id), limpaItem(p.it)); n++; });
+    await batch.commit();
+    let nd = 0;
+    if (b.guardar) {
+      const fs = escolhidos.map((p) => p.it.familia).filter((f) => f && f !== "Geral");
+      const fam = fs.length && fs.every((f) => f === fs[0]) ? fs[0] : escolhidos.length && escolhidos.every((p) => p.it.familia === "Geral") ? "Geral" : minhaFamilia() || "Geral";
+      for (const f of b.files) {
+        b.fase = "Guardando " + f.name + " em Documentos…"; drawUp();
+        await enviarArquivo(f, { nome: escolhidos.length === 1 ? escolhidos[0].it.titulo : f.name.replace(/\.[^.]+$/, ""), categoria: catDoc(escolhidos[0] && escolhidos[0].it.tipo), familia: fam });
+        nd++;
+      }
+    }
+    fecharSheet(); toast(n + " item(ns) salvos na viagem" + (nd ? " e " + nd + " arquivo(s) em Documentos" : ""));
   } catch (e) { console.error(e); if (!UP) return; b.busy = false; b.err = erroTexto(e); drawUp(); }
 }
 
@@ -752,17 +780,20 @@ const LIMITE_DOC = 15 * 1024 * 1024;
 const tamanho = (n) => (n >= 1048576 ? (n / 1048576).toFixed(1).replace(".", ",") + " MB" : Math.max(1, Math.round(n / 1024)) + " KB");
 const docsRef = () => collection(db, "viagens", S.vid, "docs");
 function renderDocs() {
-  let h = '<div class="sughead"><p class="hint">Apólice do seguro, passaportes, vouchers. Só quem está na lista da viagem consegue abrir.</p>' +
+  let h = '<div class="sughead"><p class="hint">Apólice do seguro, passaportes, vouchers, separados por família. Abra e use Imprimir ou Compartilhar do celular. Só quem está na lista da viagem consegue abrir.</p>' +
     '<button class="up" id="docNovo">' + I.plus + "Guardar documento</button></div>";
   if (S.docsErro && !S.docs.length) return h + '<div class="empty"><h3>Não consegui abrir os documentos</h3>' + esc(erroTexto(S.docsErro)) + " Se você acabou de ganhar esta aba, falta atualizar as regras do Firestore.</div>";
   const ds = S.docs.filter((d) => !S.fam || !d.familia || d.familia === "Geral" || d.familia === S.fam);
   if (!ds.length) return h + '<div class="empty"><h3>Nenhum documento guardado</h3>Toque em Guardar documento e escolha um PDF ou uma foto.</div>';
-  CATS_DOC.concat(ds.map((d) => d.categoria).filter((c) => CATS_DOC.indexOf(c) < 0)).forEach((cat) => {
-    const g = ds.filter((d) => (d.categoria || "Outros") === cat).sort((a, b) => String(a.nome).localeCompare(String(b.nome)));
+  const famDe = (d) => (d.familia && d.familia !== "Geral" ? d.familia : "Geral");
+  const ordemCat = (c) => { const i = CATS_DOC.indexOf(c || "Outros"); return i < 0 ? 99 : i; };
+  const grupos = ["Geral"].concat(familias()).concat(ds.map(famDe).filter((f) => f !== "Geral" && familias().indexOf(f) < 0));
+  grupos.filter((f, i) => grupos.indexOf(f) === i).forEach((fam) => {
+    const g = ds.filter((d) => famDe(d) === fam).sort((a, b) => ordemCat(a.categoria) - ordemCat(b.categoria) || String(a.nome).localeCompare(String(b.nome)));
     if (!g.length) return;
-    h += '<div class="group"><h2>' + esc(cat) + "</h2><span>" + g.length + '</span></div><div class="list">' + g.map((d) =>
+    h += '<div class="group"><h2>' + esc(fam === "Geral" ? "Grupo todo" : fam) + "</h2><span>" + g.length + '</span></div><div class="list">' + g.map((d) =>
       '<button type="button" class="doc" data-doc="' + esc(d.id) + '"><span class="ico">' + (/^image\//.test(d.mime) ? I.foto : I.nota) + '</span><span class="imain"><div class="ititle">' + esc(d.nome) +
-      '</div><div class="imeta">' + esc([d.familia && d.familia !== "Geral" ? d.familia : "Grupo todo", tamanho(d.tamanho || 0), d.enviadoPor ? "por " + nomeDe(d.enviadoPor) : ""].filter(Boolean).join(" · ")) + "</div></span></button>").join("") + "</div>";
+      '</div><div class="imeta">' + esc([d.categoria || "Outros", tamanho(d.tamanho || 0), d.enviadoPor ? "por " + nomeDe(d.enviadoPor) : ""].filter(Boolean).join(" · ")) + "</div></span></button>").join("") + "</div>";
   });
   return h;
 }
@@ -804,23 +835,29 @@ async function reduzirFoto(file) {
     return blob && blob.size < file.size ? new File([blob], file.name.replace(/\.\w+$/, "") + ".jpg", { type: "image/jpeg" }) : file;
   } catch (e) { return file; }
 }
+const catDoc = (tipo) => (tipo === "voo" || tipo === "hosp" || tipo === "carro" || tipo === "passeio" ? "Reservas e vouchers" : "Outros");
+async function enviarArquivo(file, meta, aoAvancar) {
+  const arq = await reduzirFoto(file);
+  if (arq.size > LIMITE_DOC) throw { code: "grande" };
+  const bytes = new Uint8Array(await arq.arrayBuffer());
+  const id = (slug(meta.nome) || "doc") + "-" + Date.now().toString(36).slice(-5);
+  const n = Math.max(1, Math.ceil(bytes.length / PARTE));
+  for (let i = 0; i < n; i++) {
+    if (aoAvancar) aoAvancar(i, n);
+    await setDoc(doc(db, "viagens", S.vid, "docs", id, "partes", "p" + String(i).padStart(3, "0")), { dados: Bytes.fromUint8Array(bytes.subarray(i * PARTE, (i + 1) * PARTE)) });
+  }
+  await setDoc(doc(docsRef(), id), { nome: meta.nome, categoria: meta.categoria, familia: meta.familia || "Geral", arquivo: arq.name, mime: arq.type || "application/octet-stream",
+    tamanho: bytes.length, partes: n, pronto: true, enviadoPor: email(), criadoEm: serverTimestamp() });
+}
 async function guardarDoc() {
   const f = $("docForm"), d = DOC;
   d.nome = f.elements.nome.value.trim(); d.categoria = f.elements.categoria.value; d.familia = f.elements.familia.value;
   if (!d.nome) { d.err = "Dê um nome ao documento."; return drawDoc(); }
   d.busy = true; d.err = ""; d.fase = "Preparando o arquivo…"; drawDoc();
   try {
-    const arq = await reduzirFoto(d.file);
-    if (arq.size > LIMITE_DOC) throw { code: "grande" };
-    const bytes = new Uint8Array(await arq.arrayBuffer());
-    const id = (slug(d.nome) || "doc") + "-" + Date.now().toString(36).slice(-5);
-    const n = Math.max(1, Math.ceil(bytes.length / PARTE));
-    for (let i = 0; i < n; i++) {
+    await enviarArquivo(d.file, { nome: d.nome, categoria: d.categoria, familia: d.familia }, (i, n) => {
       d.fase = "Enviando " + (n > 1 ? "parte " + (i + 1) + " de " + n : "o arquivo") + "…"; drawDoc();
-      await setDoc(doc(db, "viagens", S.vid, "docs", id, "partes", "p" + String(i).padStart(3, "0")), { dados: Bytes.fromUint8Array(bytes.subarray(i * PARTE, (i + 1) * PARTE)) });
-    }
-    await setDoc(doc(docsRef(), id), { nome: d.nome, categoria: d.categoria, familia: d.familia, arquivo: arq.name, mime: arq.type || "application/octet-stream",
-      tamanho: bytes.length, partes: n, pronto: true, enviadoPor: email(), criadoEm: serverTimestamp() });
+    });
     fecharSheet(); toast("Documento guardado");
   } catch (e) {
     console.error(e); if (!DOC) return; d.busy = false;
@@ -1012,7 +1049,7 @@ document.addEventListener("click", async (e) => {
   if (DOC && t.id === "docDel") { DOC.del = true; return drawDoc(); }
   if (DOC && t.id === "docDelNao") { DOC.del = false; return drawDoc(); }
   if (DOC && t.id === "docDelSim") return excluirDoc();
-  if (c("#upBtn")) { UP = { files: [], nota: "", busy: false, err: "", props: null, sel: [] }; return drawUp(); }
+  if (c("#upBtn")) { UP = { files: [], nota: "", busy: false, err: "", props: null, sel: [], guardar: true }; return drawUp(); }
 
   if (t.dataset && t.dataset.close && (t.classList.contains("overlay") ? e.target === t : true)) {
     if ((ED && ED.busy) || (UP && UP.busy) || (CFG && CFG.busy) || (DOC && DOC.busy)) return; return fecharSheet();
@@ -1031,6 +1068,12 @@ document.addEventListener("click", async (e) => {
     if (t.id === "upGo") return organizar();
     if (t.id === "upBack") { UP.props = null; UP.err = ""; return drawUp(); }
     if (t.id === "upSave") return salvarUp();
+    if (t.id === "upGuardar") { UP.guardar = t.checked; return; }
+    if (t.id === "upSoGuardar") {
+      const f = UP.files[0], nome = f.name.replace(/\.[^.]+$/, "").replace(/[_-]+/g, " ");
+      DOC = { modo: "novo", file: f, nome, categoria: /seguro|ap[oó]lice|assist/i.test(f.name) ? "Seguro viagem" : "Reservas e vouchers", familia: minhaFamilia() || "Geral", busy: false, err: "" };
+      UP = null; return drawDoc();
+    }
   }
 });
 document.addEventListener("change", (e) => {
