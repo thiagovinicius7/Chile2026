@@ -204,7 +204,7 @@ function telaViagem() {
     '<nav class="tabs" aria-label="Seções">' + VIEWS.map((v) => '<button data-view="' + v[0] + '">' + v[1] + "</button>").join("") + "</nav>" +
     '<div class="bar">' +
     '<select id="fam" aria-label="Família"></select><button class="link" id="toggleAll">Abrir todos</button>' +
-    '<span style="display:inline-flex;gap:6px;flex-wrap:wrap"><button class="up" id="addBtn">' + I.plus + 'Adicionar</button><button class="up" id="upBtn" title="PDF ou print de voo, hotel, carro ou passeio">' + I.pdf + 'Enviar PDF</button><button class="up" id="printBtn">' + I.print + "Imprimir</button></span></div>" +
+    '<span style="display:inline-flex;gap:6px;flex-wrap:wrap"><button class="up" id="addBtn">' + I.plus + 'Adicionar</button><button class="up" id="topDoc" title="Guardar PDF ou foto no banco de documentos">' + I.pdf + 'Guardar documento</button><button class="up" id="printBtn">' + I.print + "Imprimir</button></span></div>" +
     '<main id="out"></main>';
   $("app").innerHTML = h;
   render();
@@ -301,8 +301,9 @@ function renderTempo(lista) {
   return h;
 }
 function renderTudo(lista) {
-  if (!lista.length) return vazio();
-  return ORDEM.filter((t) => lista.some((i) => i.tipo === t)).map((t) => {
+  const ia = '<div class="sughead"><p class="hint">Reservas de voo, hospedagem e carro.</p><button class="link" id="upBtn">Preencher uma reserva a partir de um PDF (IA)</button></div>';
+  if (!lista.length) return ia + vazio();
+  return ia + ORDEM.filter((t) => lista.some((i) => i.tipo === t)).map((t) => {
     const g = lista.filter((i) => i.tipo === t).sort((a, b) => ((a.data || "9") + (a.hora || "")).localeCompare((b.data || "9") + (b.hora || "")));
     return '<div class="group"><h2>' + NOME[t] + "</h2><span>" + g.length + '</span></div><div class="list">' +
       g.map((it) => itemHTML(it, { k: "tudo", hora: it.data ? fdt(it.data) + (it.dataFim && it.dataFim !== it.data ? " → " + fdt(it.dataFim) : "") : "", label: "" })).join("") + "</div>";
@@ -780,8 +781,7 @@ const LIMITE_DOC = 15 * 1024 * 1024;
 const tamanho = (n) => (n >= 1048576 ? (n / 1048576).toFixed(1).replace(".", ",") + " MB" : Math.max(1, Math.round(n / 1024)) + " KB");
 const docsRef = () => collection(db, "viagens", S.vid, "docs");
 function renderDocs() {
-  let h = '<div class="sughead"><p class="hint">Apólice do seguro, passaportes, vouchers, separados por família. Abra e use Imprimir ou Compartilhar do celular. Só quem está na lista da viagem consegue abrir.</p>' +
-    '<button class="up" id="docNovo">' + I.plus + "Guardar documento</button></div>";
+  let h = '<p class="hint">Banco de documentos da viagem: apólice do seguro, passaportes, vouchers, separados por família. Para guardar, use o botão Guardar documento lá em cima. Para imprimir, abra o documento e use Imprimir ou Compartilhar do celular. Só quem está na lista da viagem consegue abrir.</p>';
   if (S.docsErro && !S.docs.length) return h + '<div class="empty"><h3>Não consegui abrir os documentos</h3>' + esc(erroTexto(S.docsErro)) + " Se você acabou de ganhar esta aba, falta atualizar as regras do Firestore.</div>";
   const ds = S.docs.filter((d) => !S.fam || !d.familia || d.familia === "Geral" || d.familia === S.fam);
   if (!ds.length) return h + '<div class="empty"><h3>Nenhum documento guardado</h3>Toque em Guardar documento e escolha um PDF ou uma foto.</div>';
@@ -803,13 +803,17 @@ function drawDoc() {
   let h = '<div class="overlay" data-close="1"><div class="sheet" role="dialog" aria-modal="true">';
   if (d.modo === "novo") {
     h += '<h2>Guardar documento</h2><form id="docForm" class="fgrid">';
-    h += '<div class="pick full"><b>' + (d.file ? esc(d.file.name) : "Escolher PDF ou foto") + "</b>" + (d.file ? tamanho(d.file.size) + " · toque para trocar" : "Até 15 MB. Fotos grandes são reduzidas automaticamente.") +
-      '<input type="file" id="docFile" accept="application/pdf,image/*"' + (d.busy ? " disabled" : "") + "></div>";
-    h += fld("dNome", "Nome", '<input id="dNome" name="nome" required placeholder="Ex.: Apólice do seguro — Thiago e Luana" value="' + esc(d.nome) + '">', 1);
+    const fs = d.files || [], tot = fs.reduce((a, x) => a + x.size, 0);
+    h += '<div class="pick full"><b>' + (fs.length === 1 ? esc(fs[0].name) : fs.length ? fs.length + " arquivos" : "Escolher PDFs ou fotos") + "</b>" +
+      (fs.length ? tamanho(tot) + " · toque para trocar" : "Pode escolher vários de uma vez. Até 15 MB cada; fotos grandes são reduzidas.") +
+      '<input type="file" id="docFile" multiple accept="application/pdf,image/*"' + (d.busy ? " disabled" : "") + "></div>";
+    if (fs.length > 1) h += '<div class="files full">' + fs.map((x) => "<span>" + esc(x.name) + "</span>").join("") + "</div>";
+    if (fs.length <= 1) h += fld("dNome", "Nome", '<input id="dNome" name="nome" required placeholder="Ex.: Apólice do seguro — Thiago e Luana" value="' + esc(d.nome) + '">', 1);
+    else h += '<p class="hint full">Cada arquivo fica com o próprio nome; dá para renomear depois.</p>';
     h += fld("dCat", "Categoria", '<select id="dCat" name="categoria">' + CATS_DOC.map((c) => "<option" + (c === d.categoria ? " selected" : "") + ">" + c + "</option>").join("") + "</select>");
     h += fld("dFam", "De quem", '<select id="dFam" name="familia"><option value="Geral">Grupo todo</option>' + familias().map((f) => "<option" + (f === d.familia ? " selected" : "") + ">" + esc(f) + "</option>").join("") + "</select>");
     if (d.err) h += '<div class="msg full">' + esc(d.err) + "</div>";
-    h += '<div class="acts full"><span class="hint">' + (d.busy ? esc(d.fase || "Enviando…") : "") + '</span><div class="r"><button type="button" class="btn ghost" data-close="1">Fechar</button><button type="submit" class="btn"' + (d.busy || !d.file ? " disabled" : "") + ">" + (d.busy ? "Guardando…" : "Guardar") + "</button></div></div></form>";
+    h += '<div class="acts full"><span class="hint">' + (d.busy ? esc(d.fase || "Enviando…") : "") + '</span><div class="r"><button type="button" class="btn ghost" data-close="1">Fechar</button><button type="submit" class="btn"' + (d.busy || !(d.files || []).length ? " disabled" : "") + ">" + (d.busy ? "Guardando…" : "Guardar") + "</button></div></div></form>";
   } else {
     const m = d.meta;
     h += "<h2>" + esc(m.nome) + '</h2><p class="hint">' + esc([m.categoria, m.familia && m.familia !== "Geral" ? m.familia : "Grupo todo", tamanho(m.tamanho || 0), m.enviadoPor ? "guardado por " + nomeDe(m.enviadoPor) : ""].filter(Boolean).join(" · ")) + "</p>";
@@ -849,18 +853,26 @@ async function enviarArquivo(file, meta, aoAvancar) {
   await setDoc(doc(docsRef(), id), { nome: meta.nome, categoria: meta.categoria, familia: meta.familia || "Geral", arquivo: arq.name, mime: arq.type || "application/octet-stream",
     tamanho: bytes.length, partes: n, pronto: true, enviadoPor: email(), criadoEm: serverTimestamp() });
 }
+const nomeArq = (n) => n.replace(/\.[^.]+$/, "").replace(/[_-]+/g, " ").trim();
 async function guardarDoc() {
   const f = $("docForm"), d = DOC;
-  d.nome = f.elements.nome.value.trim(); d.categoria = f.elements.categoria.value; d.familia = f.elements.familia.value;
-  if (!d.nome) { d.err = "Dê um nome ao documento."; return drawDoc(); }
-  d.busy = true; d.err = ""; d.fase = "Preparando o arquivo…"; drawDoc();
+  const fs = d.files || [];
+  if (f.elements.nome) d.nome = f.elements.nome.value.trim();
+  d.categoria = f.elements.categoria.value; d.familia = f.elements.familia.value;
+  if (fs.length === 1 && !d.nome) { d.err = "Dê um nome ao documento."; return drawDoc(); }
+  d.busy = true; d.err = ""; d.fase = "Preparando…"; drawDoc();
   try {
-    await enviarArquivo(d.file, { nome: d.nome, categoria: d.categoria, familia: d.familia }, (i, n) => {
-      d.fase = "Enviando " + (n > 1 ? "parte " + (i + 1) + " de " + n : "o arquivo") + "…"; drawDoc();
-    });
-    fecharSheet(); toast("Documento guardado");
+    for (let k = 0; k < fs.length; k++) {
+      const nome = fs.length === 1 ? d.nome : nomeArq(fs[k].name);
+      await enviarArquivo(fs[k], { nome, categoria: d.categoria, familia: d.familia }, (i, n) => {
+        d.fase = (fs.length > 1 ? "Arquivo " + (k + 1) + " de " + fs.length + ": " : "") + "enviando" + (n > 1 ? " parte " + (i + 1) + " de " + n : "") + "…"; drawDoc();
+      });
+      d.feitos = k + 1;
+    }
+    fecharSheet(); toast(fs.length > 1 ? fs.length + " documentos guardados" : "Documento guardado");
   } catch (e) {
     console.error(e); if (!DOC) return; d.busy = false;
+    if (d.feitos) { d.files = fs.slice(d.feitos); d.feitos = 0; }
     d.err = e && e.code === "grande" ? "Arquivo grande demais (máximo 15 MB). Envie só as páginas que importam." : erroTexto(e) + " Se for a primeira vez, confira se as regras novas do Firestore foram publicadas.";
     drawDoc();
   }
@@ -1044,12 +1056,13 @@ document.addEventListener("click", async (e) => {
   if (PR && c("#prTodos")) { diasDaViagem().forEach((x) => { PR.dias[x.day] = true; }); return drawPrint(); }
   if (PR && c("#prNenhum")) { PR.dias = {}; return drawPrint(); }
   if (PR && c("#prGo")) { try { localStorage.setItem("v-print", JSON.stringify({ obs: PR.obs, cod: PR.cod, pag: PR.pag })); } catch (x) {} return imprimir(); }
-  if (c("#docNovo")) { DOC = { modo: "novo", file: null, nome: "", categoria: CATS_DOC[0], familia: minhaFamilia() || "Geral", busy: false, err: "" }; return drawDoc(); }
+  if (c("#topDoc")) { S.view = "docs"; try { localStorage.setItem("v-view", "docs"); } catch (x) {} render(); }
+  if (c("#docNovo") || c("#topDoc")) { DOC = { modo: "novo", files: [], nome: "", categoria: CATS_DOC[0], familia: minhaFamilia() || "Geral", busy: false, err: "" }; return drawDoc(); }
   const dd = c("[data-doc]"); if (dd) return abrirDoc(dd.dataset.doc);
   if (DOC && t.id === "docDel") { DOC.del = true; return drawDoc(); }
   if (DOC && t.id === "docDelNao") { DOC.del = false; return drawDoc(); }
   if (DOC && t.id === "docDelSim") return excluirDoc();
-  if (c("#upBtn")) { UP = { files: [], nota: "", busy: false, err: "", props: null, sel: [], guardar: true }; return drawUp(); }
+  if (c("#upBtn")) { UP = { files: [], nota: "", busy: false, err: "", props: null, sel: [], guardar: false }; return drawUp(); }
 
   if (t.dataset && t.dataset.close && (t.classList.contains("overlay") ? e.target === t : true)) {
     if ((ED && ED.busy) || (UP && UP.busy) || (CFG && CFG.busy) || (DOC && DOC.busy)) return; return fecharSheet();
@@ -1071,7 +1084,7 @@ document.addEventListener("click", async (e) => {
     if (t.id === "upGuardar") { UP.guardar = t.checked; return; }
     if (t.id === "upSoGuardar") {
       const f = UP.files[0], nome = f.name.replace(/\.[^.]+$/, "").replace(/[_-]+/g, " ");
-      DOC = { modo: "novo", file: f, nome, categoria: /seguro|ap[oó]lice|assist/i.test(f.name) ? "Seguro viagem" : "Reservas e vouchers", familia: minhaFamilia() || "Geral", busy: false, err: "" };
+      DOC = { modo: "novo", files: [f], nome, categoria: /seguro|ap[oó]lice|assist/i.test(f.name) ? "Seguro viagem" : "Reservas e vouchers", familia: minhaFamilia() || "Geral", busy: false, err: "" };
       UP = null; return drawDoc();
     }
   }
@@ -1086,10 +1099,11 @@ document.addEventListener("change", (e) => {
   if (t.id === "fam") { S.fam = t.value; try { localStorage.setItem("v-fam-" + S.vid, S.fam); } catch (x) {} t.blur(); return render(); }
   if (ED && t.id === "eTipo") { readEd(); return drawEd(); }
   if (DOC && t.id === "docFile" && t.files && t.files[0]) {
-    const f = $("docForm"); DOC.nome = f.elements.nome.value.trim(); DOC.categoria = f.elements.categoria.value; DOC.familia = f.elements.familia.value;
-    DOC.file = t.files[0]; DOC.err = "";
-    if (!DOC.nome) DOC.nome = DOC.file.name.replace(/\.[^.]+$/, "").replace(/[_-]+/g, " ");
-    if (/seguro|ap[oó]lice|assist/i.test(DOC.file.name)) DOC.categoria = "Seguro viagem";
+    const f = $("docForm"); DOC.categoria = f.elements.categoria.value; DOC.familia = f.elements.familia.value;
+    const f2 = $("docForm"); if (f2.elements.nome) DOC.nome = f2.elements.nome.value.trim();
+    DOC.files = Array.from(t.files).slice(0, 20); DOC.err = "";
+    if (!DOC.nome && DOC.files.length === 1) DOC.nome = nomeArq(DOC.files[0].name);
+    if (DOC.files.every((x) => /seguro|ap[oó]lice|assist/i.test(x.name))) DOC.categoria = "Seguro viagem";
     return drawDoc();
   }
   if (UP && t.id === "upFile") { lerNota(); UP.files = UP.files.concat(Array.from(t.files || [])).slice(0, 6); UP.err = ""; return drawUp(); }
