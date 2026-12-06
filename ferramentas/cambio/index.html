@@ -101,13 +101,14 @@ button,input{font:inherit;color:inherit}
 .note a{color:inherit}
 </style>
 <section class="sec">
-  <h2>Cotações (edite quando mudar)</h2>
+  <h2>Cotações de hoje</h2>
   <div class="rates">
     <div class="row"><label for="rUSD">1 dólar = R$</label><input id="rUSD" inputmode="decimal"></div>
     <div class="row"><label for="rCLP">1.000 pesos = R$</label><input id="rCLP" inputmode="decimal"></div>
     <label class="tog"><input type="checkbox" id="iof"> Somar IOF do cartão (3,5%)</label>
     <p class="note" id="upd"></p>
-    <p class="note">Valores iniciais aproximados de 05/12/2026. Confira antes de comprar em <a href="https://www.google.com/search?q=1000+CLP+em+BRL">CLP→BRL</a> e <a href="https://www.google.com/search?q=dolar+hoje">dólar hoje</a>. As taxas ficam salvas neste aparelho.</p>
+    <button class="clr" id="ref" style="text-align:left;padding:0">Atualizar cotação agora</button>
+    <p class="note">A cotação comercial do dia é buscada sozinha uma vez por dia. Casas de câmbio e cartão cobram um pouco a mais. Se quiser, edite os valores à mão; no dia seguinte voltam a ser atualizados.</p>
   </div>
 </section>
 </div>
@@ -156,6 +157,28 @@ $('rUSD').addEventListener('change',e=>upRate('usd',e.target));
 $('rCLP').addEventListener('change',e=>upRate('clp',e.target));
 $('iof').addEventListener('change',e=>{st.iof=e.target.checked;save();render()});
 render();
+// Cotação do dia: busca uma vez por dia e guarda no aparelho (funciona offline com a última)
+async function getJSON(u){const r=await fetch(u,{cache:'no-store'});if(!r.ok)throw new Error(r.status);return r.json()}
+async function atualizar(forcar){
+  const hoje=today();
+  if(!forcar&&st.auto===hoje)return;
+  $('upd').textContent='Buscando a cotação de hoje…';
+  let usd,clp,fonte;
+  try{
+    const j=await getJSON('https://economia.awesomeapi.com.br/json/last/USD-BRL,CLP-BRL');
+    usd=+j.USDBRL.bid;clp=+j.CLPBRL.bid*1000;fonte='AwesomeAPI';
+  }catch(e){
+    try{
+      const j=await getJSON('https://open.er-api.com/v6/latest/BRL');
+      usd=1/j.rates.USD;clp=1000/j.rates.CLP;fonte='ExchangeRate-API';
+    }catch(e2){}
+  }
+  if(usd>0&&clp>0){st.usd=usd;st.clp=clp;st.t=hoje+' ('+fonte+')';st.auto=hoje;save();render()}
+  else{$('upd').textContent='Sem internet: usando a cotação de '+st.t}
+}
+$('ref').addEventListener('click',()=>atualizar(true));
+atualizar(false);
+document.addEventListener('visibilitychange',()=>{if(!document.hidden)atualizar(false)});
 }
 </script>
 </body>
