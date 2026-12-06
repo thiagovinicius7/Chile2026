@@ -1,0 +1,162 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Conversor Chile</title>
+<link rel="apple-touch-icon" href="apple-touch-icon.png">
+<link rel="icon" type="image/png" sizes="192x192" href="icone-192.png">
+<link rel="manifest" href="manifest.json">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="Câmbio Chile">
+<meta name="application-name" content="Câmbio Chile">
+<meta name="theme-color" content="#0b3c7a">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Archivo:wght@500;700;800&display=swap" rel="stylesheet">
+<style>
+/* VOICE: prático, de bolso, leitura em 1 segundo na rua
+   IDEA: etiqueta de bagagem / ticket de viagem
+   PICTURE: o próprio resultado em R$, enorme, com a cordilheira ao fundo
+   COLOUR and TYPE: azul andino profundo, branco, vermelho do Chile como acento; Archivo
+   LAYOUT: uma coluna, resultado no topo, teclado de atalhos, taxas editáveis embaixo */
+:root{color-scheme:light dark;--bg:light-dark(#f4f6fa,#0a1424);--card:light-dark(#fff,#13213a);--ink:light-dark(#0d1b2e,#eef2f8);--mut:light-dark(#5b6a80,#9aa9c0);--blue:#0b3c7a;--red:#d52b1e;--line:light-dark(#dde3ec,#24375a)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.5 Archivo,system-ui,sans-serif;overflow-x:clip}
+.wrap{max-width:520px;margin:0 auto;padding:16px 16px 40px}
+button,input{font:inherit;color:inherit}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+</style>
+</head>
+<body>
+<style>
+.hero{position:relative;background:var(--blue);color:#fff;border-radius:22px;padding:18px 18px 22px;overflow:hidden}
+.hero svg{position:absolute;inset:auto 0 0 0;width:100%;height:90px;opacity:.9;pointer-events:none}
+.hero h1{margin:0 0 12px;font-size:17px;font-weight:700;opacity:.9;position:relative}
+.seg{display:flex;gap:6px;background:rgba(255,255,255,.12);padding:4px;border-radius:14px;position:relative}
+.seg button{flex:1;min-height:44px;border:0;border-radius:11px;background:none;color:#fff;font-weight:700;cursor:pointer}
+.seg button[aria-pressed=true]{background:#fff;color:var(--blue)}
+.inp{position:relative;display:flex;align-items:baseline;gap:8px;margin-top:14px;border-bottom:2px solid rgba(255,255,255,.4)}
+.inp span{font-size:22px;font-weight:700;opacity:.8;white-space:nowrap}
+.inp input{flex:1;width:100%;border:0;background:none;color:#fff;font-size:clamp(30px,9vw,40px);font-weight:800;padding:4px 0;outline:none}
+.inp input::placeholder{color:rgba(255,255,255,.45)}
+.res{position:relative;margin-top:18px;padding-bottom:44px}
+.res small{display:block;font-size:14px;opacity:.8}
+.res b{display:block;font-size:clamp(42px,13vw,60px);line-height:1.05;font-weight:800;white-space:nowrap}
+.res em{font-style:normal;font-size:14px;opacity:.85}
+</style>
+<div class="wrap">
+<section class="hero">
+  <h1>Quanto isso custa em reais?</h1>
+  <div class="seg" role="group" aria-label="Moeda">
+    <button id="bCLP" aria-pressed="true">Peso chileno</button>
+    <button id="bUSD" aria-pressed="false">Dólar</button>
+  </div>
+  <label class="inp"><span id="sym">CLP $</span><input id="val" inputmode="decimal" placeholder="0" autocomplete="off" aria-label="Valor"></label>
+  <div class="res" aria-live="polite">
+    <small>Em reais</small>
+    <b id="out">R$ 0,00</b>
+    <em id="sub"></em>
+  </div>
+  <svg viewBox="0 0 400 90" preserveAspectRatio="none" aria-hidden="true">
+    <path d="M0 90 L0 60 L40 38 L70 52 L110 18 L140 40 L170 28 L210 56 L250 22 L290 46 L320 30 L360 50 L400 34 L400 90Z" fill="#1d5aa8"/>
+    <path d="M110 18 L98 30 L112 28 L122 34Z M250 22 L238 34 L252 31 L262 38Z" fill="#fff" opacity=".85"/>
+    <path d="M0 90 L0 72 L60 62 L120 74 L190 60 L260 72 L330 62 L400 70 L400 90Z" fill="#0b3c7a"/>
+    <rect x="0" y="86" width="400" height="4" fill="#d52b1e"/>
+  </svg>
+</section>
+
+<style>
+.sec{margin-top:18px}
+.sec h2{font-size:15px;margin:0 0 8px;color:var(--mut);font-weight:700}
+.chips{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:8px}
+.chips button{min-height:44px;border:1px solid var(--line);background:var(--card);border-radius:12px;font-weight:700;cursor:pointer;white-space:nowrap;font-size:15px}
+.chips button:active{transform:scale(.97)}
+.clr{margin-top:8px;width:100%;min-height:44px;border:0;background:none;color:var(--mut);cursor:pointer;text-decoration:underline}
+.tbl{background:var(--card);border:1px solid var(--line);border-radius:16px;overflow:hidden}
+.tbl div{display:flex;justify-content:space-between;padding:10px 14px;border-top:1px solid var(--line);font-variant-numeric:tabular-nums}
+.tbl div:first-child{border-top:0}
+.tbl span:last-child{font-weight:700;white-space:nowrap}
+</style>
+<section class="sec">
+  <h2>Atalhos</h2>
+  <div class="chips" id="chips"></div>
+  <button class="clr" id="clr">Limpar</button>
+</section>
+<section class="sec">
+  <h2 id="tblH">Tabela rápida</h2>
+  <div class="tbl" id="tbl"></div>
+</section>
+
+<style>
+.rates{background:var(--card);border:1px solid var(--line);border-radius:16px;padding:14px}
+.row{display:flex;align-items:center;gap:10px;margin-bottom:12px}
+.row label{flex:1;font-size:15px}
+.row input{width:120px;min-height:44px;border:1px solid var(--line);border-radius:10px;padding:0 10px;background:var(--bg);font-size:16px;text-align:right}
+.row input:focus,.seg button:focus-visible,.chips button:focus-visible{outline:2px solid var(--red);outline-offset:2px}
+.tog{display:flex;align-items:center;gap:10px;font-size:15px;min-height:44px;cursor:pointer}
+.tog input{width:22px;height:22px;accent-color:var(--red)}
+.note{font-size:13px;color:var(--mut);margin:8px 0 0}
+.note a{color:inherit}
+</style>
+<section class="sec">
+  <h2>Cotações (edite quando mudar)</h2>
+  <div class="rates">
+    <div class="row"><label for="rUSD">1 dólar = R$</label><input id="rUSD" inputmode="decimal"></div>
+    <div class="row"><label for="rCLP">1.000 pesos = R$</label><input id="rCLP" inputmode="decimal"></div>
+    <label class="tog"><input type="checkbox" id="iof"> Somar IOF do cartão (3,5%)</label>
+    <p class="note" id="upd"></p>
+    <p class="note">Valores iniciais aproximados de 05/12/2026. Confira antes de comprar em <a href="https://www.google.com/search?q=1000+CLP+em+BRL">CLP→BRL</a> e <a href="https://www.google.com/search?q=dolar+hoje">dólar hoje</a>. As taxas ficam salvas neste aparelho.</p>
+  </div>
+</section>
+</div>
+
+<script>
+{
+const DEF={usd:5.65,clp:6.10,iof:false,cur:'CLP',t:'05/12/2026'};
+let st={...DEF};
+try{const s=JSON.parse(localStorage.getItem('convChile')||'null');if(s)st={...DEF,...s}}catch(e){}
+const $=id=>document.getElementById(id);
+const brl=n=>n.toLocaleString('pt-BR',{style:'currency',currency:'BRL'});
+const num=s=>{s=String(s).trim().replace(/\s/g,'');if(!s)return 0;
+  if(s.includes(','))s=s.replace(/\./g,'').replace(',','.');
+  else if(/^\d{1,3}(\.\d{3})+$/.test(s))s=s.replace(/\./g,'');
+  const n=parseFloat(s);return isFinite(n)?n:0};
+const fmt2=n=>n.toLocaleString('pt-BR',{minimumFractionDigits:2,maximumFractionDigits:4});
+const save=()=>{try{localStorage.setItem('convChile',JSON.stringify(st))}catch(e){}};
+const rate=()=>(st.cur==='CLP'?st.clp/1000:st.usd)*(st.iof?1.035:1);
+const PRE={CLP:[1000,2000,5000,10000,20000,50000,100000,200000],USD:[1,5,10,20,50,100,200,500]};
+const lbl=v=>st.cur==='CLP'?(v>=1000?(v/1000).toLocaleString('pt-BR')+' mil':v):'US$ '+v;
+function calc(){
+  const v=num($('val').value),r=rate();
+  $('out').textContent=brl(v*r);
+  $('sub').textContent=st.cur==='CLP'?`R$ 100 ≈ ${Math.round(100/r).toLocaleString('pt-BR')} pesos`+(st.iof?' · com IOF':''):`US$ 1 = ${brl(r)}`+(st.iof?' · com IOF':'');
+}
+function render(){
+  $('bCLP').setAttribute('aria-pressed',st.cur==='CLP');$('bUSD').setAttribute('aria-pressed',st.cur==='USD');
+  $('sym').textContent=st.cur==='CLP'?'CLP $':'US$';
+  $('chips').innerHTML=PRE[st.cur].map(v=>`<button data-v="${v}">${lbl(v)}</button>`).join('');
+  const r=rate();
+  $('tblH').textContent=st.cur==='CLP'?'Tabela rápida · pesos em reais':'Tabela rápida · dólares em reais';
+  $('tbl').innerHTML=PRE[st.cur].map(v=>`<div><span>${st.cur==='CLP'?'$ '+v.toLocaleString('pt-BR'):'US$ '+v}</span><span>${brl(v*r)}</span></div>`).join('');
+  $('rUSD').value=fmt2(st.usd);$('rCLP').value=fmt2(st.clp);$('iof').checked=st.iof;
+  $('upd').textContent='Cotações atualizadas em '+st.t;
+  calc();
+}
+function setCur(c){if(st.cur===c)return;st.cur=c;$('val').value='';save();render();$('val').focus()}
+$('bCLP').addEventListener('click',()=>setCur('CLP'));
+$('bUSD').addEventListener('click',()=>setCur('USD'));
+$('val').addEventListener('input',calc);
+$('chips').addEventListener('click',e=>{const b=e.target.closest('button');if(!b)return;$('val').value=Number(b.dataset.v).toLocaleString('pt-BR');calc()});
+$('clr').addEventListener('click',()=>{$('val').value='';calc();$('val').focus()});
+const today=()=>{const d=new Date();return String(d.getDate()).padStart(2,'0')+'/'+String(d.getMonth()+1).padStart(2,'0')+'/'+d.getFullYear()};
+function upRate(k,el){const n=num(el.value);if(n>0){st[k]=n;st.t=today();save();render()}else el.value=fmt2(st[k])}
+$('rUSD').addEventListener('change',e=>upRate('usd',e.target));
+$('rCLP').addEventListener('change',e=>upRate('clp',e.target));
+$('iof').addEventListener('change',e=>{st.iof=e.target.checked;save();render()});
+render();
+}
+</script>
+</body>
+</html>
